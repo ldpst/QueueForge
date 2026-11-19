@@ -1,0 +1,22 @@
+/prev/
+/tmp/
+/.gradle/
+/build/
+
+# Локальная конфигурация
+.env
+.env.*
+!.env.example
+
+# IDE и ОС
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+
+findings.md
+progress.md
+task_plan.md
