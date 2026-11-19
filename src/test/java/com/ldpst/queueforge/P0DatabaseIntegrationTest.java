@@ -26,7 +26,7 @@ class P0DatabaseIntegrationTest {
                 "ticket_number_counters", "tickets", "ticket_status_history", "audit_logs",
                 "operator_window_services", "outbox_events", "users", "roles", "user_roles",
                 "organization_memberships", "client_profiles", "window_status_intervals",
-                "notification_preferences", "telegram_bindings", "notifications"));
+                "notification_preferences", "telegram_bindings", "notifications", "login_rate_limits"));
 
         assertThat(jdbc.queryForList("""
                 select p.proname || ':' || p.prokind::text || ':' || l.lanname
@@ -56,9 +56,9 @@ class P0DatabaseIntegrationTest {
 
     @Test
     void migrationsCanBeAppliedAgainWithoutChanges() {
-        assertThat(flyway.info().applied()).hasSize(10);
+        assertThat(flyway.info().applied()).hasSize(11);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class))
-                .isEqualTo(10);
+                .isEqualTo(11);
     }
 }

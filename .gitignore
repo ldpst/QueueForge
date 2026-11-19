@@ -2,6 +2,7 @@
 /tmp/
 /.gradle/
 /build/
+/bin/
 
 # Локальная конфигурация
 .env
