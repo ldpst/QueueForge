@@ -2,6 +2,7 @@ package com.ldpst.queueforge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -89,6 +90,10 @@ class AccountAccessIntegrationTest {
     @Test
     void csrfAndDefaultDenyProtectUnsafeEndpoints() throws Exception {
         String email = uniqueEmail();
+        mvc.perform(options("/api/v1/auth/login")
+                .header("Origin", "https://foreign.example")
+                .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(registration(email, PASSWORD))).andExpect(status().isForbidden());
         assertThat(jdbc.queryForObject("select count(*) from users where email=?", Integer.class, email)).isZero();

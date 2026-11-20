@@ -1,5 +1,7 @@
 package com.ldpst.queueforge.catalog.controller;
 
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -7,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.ldpst.queueforge.catalog.model.OrganizationPage;
 import com.ldpst.queueforge.catalog.service.OrganizationCatalogService;
@@ -30,5 +33,12 @@ public class OrganizationCatalogController {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badCatalogQuery() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid catalog query, page or size");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ProblemDetail badCatalogParameter(MethodArgumentTypeMismatchException error) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid query parameter");
+        problem.setProperty("fieldErrors", Map.of(error.getName(), "Invalid value"));
+        return problem;
     }
 }
