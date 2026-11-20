@@ -2,6 +2,7 @@ package com.ldpst.queueforge.account.repository;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -9,8 +10,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AccountRepository {
     public record Account(UUID id, String email, String passwordHash, String displayName,
-                          String status, long authVersion) { }
+                          String status, long authVersion, boolean emailVerified) { }
     public record Limit(int failedAttempts, java.time.Instant lockedUntil) { }
+    public record Token(UUID userId, Instant expiresAt, Instant consumedAt, Instant createdAt) { }
 
     private final JdbcTemplate jdbc;
 
@@ -30,20 +32,72 @@ public class AccountRepository {
 
     public Account findByEmail(String email) {
         return jdbc.query("""
-                select id,email,password_hash,display_name,status,auth_version
+                select id,email,password_hash,display_name,status,auth_version,
+                       email_verified_at is not null as email_verified
                 from users where lower(email)=?
                 """, rs -> rs.next() ? new Account(
                 rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("password_hash"),
-                rs.getString("display_name"), rs.getString("status"), rs.getLong("auth_version")) : null, email);
+                rs.getString("display_name"), rs.getString("status"), rs.getLong("auth_version"),
+                rs.getBoolean("email_verified")) : null, email);
     }
 
     public Account findById(UUID id) {
         return jdbc.query("""
-                select id,email,password_hash,display_name,status,auth_version
+                select id,email,password_hash,display_name,status,auth_version,
+                       email_verified_at is not null as email_verified
                 from users where id=?
                 """, rs -> rs.next() ? new Account(
                 rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("password_hash"),
-                rs.getString("display_name"), rs.getString("status"), rs.getLong("auth_version")) : null, id);
+                rs.getString("display_name"), rs.getString("status"), rs.getLong("auth_version"),
+                rs.getBoolean("email_verified")) : null, id);
+    }
+
+    public boolean lockAccount(UUID id) {
+        return !jdbc.queryForList("select id from users where id=? for update", UUID.class, id).isEmpty();
+    }
+
+    public Token findToken(String hash, String purpose, boolean lock) {
+        String sql = """
+                select user_id,expires_at,consumed_at,created_at from account_tokens
+                where token_hash=? and purpose=?
+                """ + (lock ? " for update" : "");
+        return jdbc.query(sql, rs -> rs.next() ? new Token(rs.getObject(1, UUID.class),
+                rs.getTimestamp(2).toInstant(),
+                rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant(),
+                rs.getTimestamp(4).toInstant()) : null, hash, purpose);
+    }
+
+    public Instant activeTokenCreatedAt(UUID userId, String purpose) {
+        return jdbc.query("""
+                select created_at from account_tokens
+                where user_id=? and purpose=? and consumed_at is null
+                """, rs -> rs.next() ? rs.getTimestamp(1).toInstant() : null, userId, purpose);
+    }
+
+    public void replaceToken(UUID userId, String purpose, String hash, int ttlMinutes) {
+        consumeTokens(userId, purpose);
+        jdbc.update("""
+                insert into account_tokens(user_id,purpose,token_hash,expires_at)
+                values (?,?,?,now()+(? * interval '1 minute'))
+                """, userId, purpose, hash, ttlMinutes);
+    }
+
+    public void consumeTokens(UUID userId, String purpose) {
+        jdbc.update("""
+                update account_tokens set consumed_at=now()
+                where user_id=? and purpose=? and consumed_at is null
+                """, userId, purpose);
+    }
+
+    public void verifyEmail(UUID userId) {
+        jdbc.update("update users set email_verified_at=now(), updated_at=now() where id=?", userId);
+    }
+
+    public void resetPassword(UUID userId, String passwordHash) {
+        jdbc.update("""
+                update users set password_hash=?, auth_version=auth_version+1, updated_at=now()
+                where id=?
+                """, passwordHash, userId);
     }
 
     public List<String> roles(UUID id) {

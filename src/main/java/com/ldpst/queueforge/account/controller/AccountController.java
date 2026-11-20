@@ -23,10 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.account.model.AccountView;
+import com.ldpst.queueforge.account.model.EmailRequest;
 import com.ldpst.queueforge.account.model.LoginRequest;
 import com.ldpst.queueforge.account.model.RegisterRequest;
+import com.ldpst.queueforge.account.model.ResetPasswordRequest;
+import com.ldpst.queueforge.account.model.TokenRequest;
 import com.ldpst.queueforge.account.service.AccountService;
 import com.ldpst.queueforge.account.service.DuplicateEmail;
+import com.ldpst.queueforge.account.service.InvalidToken;
 import com.ldpst.queueforge.account.service.LoginFailure;
 
 @RestController
@@ -73,6 +77,30 @@ public class AccountController {
         return accounts.get(((AccountSession) authentication.getPrincipal()).id());
     }
 
+    @PostMapping("/email/confirmation/request")
+    public ResponseEntity<Void> requestConfirmation(Authentication authentication) {
+        accounts.requestConfirmation(((AccountSession) authentication.getPrincipal()).id());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/email/confirm")
+    public ResponseEntity<Void> confirmEmail(@Valid @RequestBody TokenRequest request) {
+        accounts.confirmEmail(request.token());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password/forgot")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody EmailRequest request) {
+        accounts.requestPasswordReset(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/password/reset")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        accounts.resetPassword(request);
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(LoginFailure.class)
     public ProblemDetail loginFailure(LoginFailure error) {
         return ProblemDetail.forStatusAndDetail(error.rateLimited() ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.UNAUTHORIZED,
@@ -86,6 +114,11 @@ public class AccountController {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail invalidInput(IllegalArgumentException error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());
+    }
+
+    @ExceptionHandler(InvalidToken.class)
+    public ProblemDetail invalidToken(InvalidToken error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());
     }
 }

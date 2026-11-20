@@ -3,44 +3,59 @@ package com.ldpst.queueforge.account.service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.account.model.AccountView;
 import com.ldpst.queueforge.account.model.LoginRequest;
 import com.ldpst.queueforge.account.model.RegisterRequest;
+import com.ldpst.queueforge.account.model.ResetPasswordRequest;
 import com.ldpst.queueforge.account.repository.AccountRepository;
 
 @Service
 public class AccountService {
     public record LoginResult(AccountSession session, AccountView account) { }
+    private static final Logger log = LoggerFactory.getLogger(AccountService.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
+    private static final String RESET_PASSWORD = "RESET_PASSWORD";
 
     private final AccountRepository repository;
     private final PasswordEncoder passwords;
+    private final AccountMailer mailer;
     private final String dummyHash;
 
-    public AccountService(AccountRepository repository, PasswordEncoder passwords) {
+    public AccountService(AccountRepository repository, PasswordEncoder passwords, AccountMailer mailer) {
         this.repository = repository;
         this.passwords = passwords;
+        this.mailer = mailer;
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
     @Transactional
     public AccountView register(RegisterRequest request) {
         String email = normalizeEmail(request.email());
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException("Password exceeds 72 UTF-8 bytes");
-        }
+        validatePasswordBytes(request.password());
         try {
             UUID id = repository.createClient(email, passwords.encode(request.password()), request.displayName().trim());
-            return new AccountView(id, email, request.displayName().trim(), repository.roles(id));
+            issueToken(id, email, VERIFY_EMAIL);
+            return new AccountView(id, email, request.displayName().trim(), repository.roles(id), false);
         } catch (DuplicateKeyException duplicate) {
             throw new DuplicateEmail(duplicate);
         }
@@ -82,8 +97,87 @@ public class AccountService {
         return account != null && "ACTIVE".equals(account.status()) && account.authVersion() == session.authVersion();
     }
 
+    @Transactional
+    public void requestConfirmation(UUID userId) {
+        if (!repository.lockAccount(userId)) return;
+        var account = repository.findById(userId);
+        if (account != null && "ACTIVE".equals(account.status()) && !account.emailVerified()) {
+            issueToken(userId, account.email(), VERIFY_EMAIL);
+        }
+    }
+
+    @Transactional
+    public void confirmEmail(String token) {
+        var stored = validToken(token, VERIFY_EMAIL);
+        var account = repository.findById(stored.userId());
+        if (account == null || !"ACTIVE".equals(account.status())) throw new InvalidToken();
+        repository.verifyEmail(stored.userId());
+        repository.consumeTokens(stored.userId(), VERIFY_EMAIL);
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email) {
+        if (!mailer.configured()) return;
+        var account = repository.findByEmail(normalizeEmail(email));
+        if (account == null || !"ACTIVE".equals(account.status())) return;
+        if (!repository.lockAccount(account.id())) return;
+        account = repository.findById(account.id());
+        if (account != null && "ACTIVE".equals(account.status())) {
+            issueToken(account.id(), account.email(), RESET_PASSWORD);
+        }
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        validatePasswordBytes(request.password());
+        var stored = validToken(request.token(), RESET_PASSWORD);
+        var account = repository.findById(stored.userId());
+        if (account == null || !"ACTIVE".equals(account.status())) throw new InvalidToken();
+        repository.resetPassword(account.id(), passwords.encode(request.password()));
+        repository.consumeTokens(account.id(), RESET_PASSWORD);
+        repository.clearFailures(sha256(normalizeEmail(account.email())));
+    }
+
+    private AccountRepository.Token validToken(String token, String purpose) {
+        String hash = sha256(token);
+        var found = repository.findToken(hash, purpose, false);
+        if (found == null) throw new InvalidToken();
+        if (!repository.lockAccount(found.userId())) throw new InvalidToken();
+        var locked = repository.findToken(hash, purpose, true);
+        if (locked == null || locked.consumedAt() != null || !locked.expiresAt().isAfter(Instant.now())) {
+            throw new InvalidToken();
+        }
+        return locked;
+    }
+
+    private void issueToken(UUID userId, String email, String purpose) {
+        if (!mailer.configured()) return;
+        var createdAt = repository.activeTokenCreatedAt(userId, purpose);
+        if (createdAt != null && createdAt.plus(Duration.ofMinutes(1)).isAfter(Instant.now())) return;
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        repository.replaceToken(userId, purpose, sha256(token), VERIFY_EMAIL.equals(purpose) ? 1440 : 15);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                try {
+                    mailer.send(email, purpose, token);
+                } catch (TaskRejectedException rejected) {
+                    log.warn("Account email queue is full");
+                }
+            }
+        });
+    }
+
+    private void validatePasswordBytes(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password exceeds 72 UTF-8 bytes");
+        }
+    }
+
     private AccountView view(AccountRepository.Account account) {
-        return new AccountView(account.id(), account.email(), account.displayName(), repository.roles(account.id()));
+        return new AccountView(account.id(), account.email(), account.displayName(), repository.roles(account.id()),
+                account.emailVerified());
     }
 
     private String normalizeEmail(String email) {
