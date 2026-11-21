@@ -1,5 +1,6 @@
 package com.ldpst.queueforge.organization.service;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -8,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ldpst.queueforge.organization.model.CreateOrganizationRequest;
 import com.ldpst.queueforge.organization.model.OrganizationView;
+import com.ldpst.queueforge.organization.model.UpdateOrganizationRequest;
 import com.ldpst.queueforge.organization.repository.OrganizationRepository;
 
 @Service
@@ -56,5 +58,23 @@ public class OrganizationService {
         var organization = repository.findForAdministrator(userId, organizationId);
         if (organization == null) throw new Problem(ProblemKind.NOT_FOUND);
         return organization;
+    }
+
+    @Transactional
+    public OrganizationView update(UUID userId, UUID organizationId, UpdateOrganizationRequest request) {
+        var previous = repository.lockEditable(userId, organizationId);
+        if (previous == null) throw new Problem(ProblemKind.NOT_FOUND);
+        String name = request.name().trim();
+        String description = request.description() == null || request.description().isBlank()
+                ? null : request.description().trim();
+        if (!previous.name().equals(name) || !Objects.equals(previous.description(), description)) {
+            try {
+                repository.updateProfile(organizationId, name, description);
+            } catch (DuplicateKeyException duplicate) {
+                throw new Problem(ProblemKind.DUPLICATE_NAME);
+            }
+            repository.auditProfileChange(userId, organizationId, previous, name, description);
+        }
+        return repository.findForAdministrator(userId, organizationId);
     }
 }

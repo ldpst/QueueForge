@@ -202,6 +202,120 @@ class OrganizationAdminIntegrationTest {
                 """, Integer.class, userId)).isZero();
     }
 
+    @Test
+    void administratorUpdatesOwnProfileWithOneScopedAuditRecord() throws Exception {
+        var browser = browser();
+        UUID userId = registerAndLogin(browser, email());
+        verifyUser(userId);
+        UUID organizationId = create(browser, "Original " + UUID.randomUUID());
+        String name = "Renamed " + UUID.randomUUID();
+
+        browser.put(organizationId, organization("  " + name + "  "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.description").value("Demo"))
+                .andExpect(jsonPath("$.ready").value(false));
+        browser.get(organizationId).andExpect(jsonPath("$.name").value(name));
+        browser.put(organizationId, organization(name)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_logs where actor_id=? and organization_id=?
+                  and entity_id=? and action='ORGANIZATION_PROFILE_UPDATED'
+                  and old_data->>'description'='Demo' and new_data->>'name'=?
+                """, Integer.class, userId, organizationId, organizationId, name)).isEqualTo(1);
+
+        browser.put(organizationId, "{\"name\":\"" + name + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").doesNotExist());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_logs where actor_id=? and organization_id=?
+                  and action='ORGANIZATION_PROFILE_UPDATED'
+                """, Integer.class, userId, organizationId)).isEqualTo(2);
+    }
+
+    @Test
+    void profileUpdateRejectsForeignRevokedDisabledAndInvalidChanges() throws Exception {
+        var first = browser();
+        var second = browser();
+        UUID firstUser = registerAndLogin(first, email());
+        UUID secondUser = registerAndLogin(second, email());
+        verifyUser(firstUser);
+        verifyUser(secondUser);
+        UUID firstOrg = create(first, "Own " + UUID.randomUUID());
+        UUID secondOrg = create(second, "Foreign " + UUID.randomUUID());
+
+        browser().put(firstOrg, organization("Guest"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                "/api/v1/admin/organizations/" + firstOrg).session(first.session)
+                .contentType(MediaType.APPLICATION_JSON).content(organization("No csrf")))
+                .andExpect(status().isForbidden());
+        first.put(secondOrg, organization("Stolen"))
+                .andExpect(status().isNotFound());
+        first.put(firstOrg, "{\"name\":\"   \"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+        first.put(firstOrg, organization("Edited " + secondOrg))
+                .andExpect(status().isOk());
+        first.put(firstOrg, organization(jdbc.queryForObject(
+                "select name from organizations where id=?", String.class, secondOrg).toLowerCase()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+
+        jdbc.update("update organization_memberships set status='SUSPENDED' where user_id=? and organization_id=?",
+                firstUser, firstOrg);
+        first.put(firstOrg, organization("Revoked"))
+                .andExpect(status().isNotFound());
+        jdbc.update("update organization_memberships set status='ACTIVE' where user_id=? and organization_id=?",
+                firstUser, firstOrg);
+        jdbc.update("update organizations set status='DISABLED' where id=?", firstOrg);
+        first.put(firstOrg, organization("Disabled"))
+                .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select name from organizations where id=?", String.class, secondOrg))
+                .startsWith("Foreign ");
+        assertThat(jdbc.queryForObject("select name from organizations where id=?", String.class, firstOrg))
+                .isEqualTo("Edited " + secondOrg);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_logs where organization_id=?
+                  and action='ORGANIZATION_PROFILE_UPDATED'
+                """, Integer.class, firstOrg)).isEqualTo(1);
+    }
+
+    @Test
+    void failedAuditRollsBackProfileUpdate() throws Exception {
+        var browser = browser();
+        UUID userId = registerAndLogin(browser, email());
+        verifyUser(userId);
+        UUID organizationId = create(browser, "Rollback profile " + UUID.randomUUID());
+        String original = jdbc.queryForObject("select name from organizations where id=?", String.class, organizationId);
+        jdbc.execute("""
+                create function reject_profile_audit_for_test() returns trigger language plpgsql as $$
+                begin
+                    if new.action='ORGANIZATION_PROFILE_UPDATED' then
+                        raise exception using errcode='23514', message='forced audit failure';
+                    end if;
+                    return new;
+                end $$
+                """);
+        jdbc.execute("""
+                create trigger reject_profile_audit_for_test before insert on audit_logs
+                for each row execute function reject_profile_audit_for_test()
+                """);
+        try {
+            assertThatThrownBy(() -> browser.put(organizationId, organization("Changed")))
+                    .isInstanceOf(ServletException.class)
+                    .hasCauseInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("drop trigger reject_profile_audit_for_test on audit_logs");
+            jdbc.execute("drop function reject_profile_audit_for_test()");
+        }
+        assertThat(jdbc.queryForObject("select name from organizations where id=?", String.class, organizationId))
+                .isEqualTo(original);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_logs where organization_id=?
+                  and action='ORGANIZATION_PROFILE_UPDATED'
+                """, Integer.class, organizationId)).isZero();
+    }
+
     private Browser browser() throws Exception {
         var response = mvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk()).andReturn();
@@ -257,6 +371,13 @@ class OrganizationAdminIntegrationTest {
         private org.springframework.test.web.servlet.ResultActions get(UUID organizationId) throws Exception {
             return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                     "/api/v1/admin/organizations/" + organizationId).session(session));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions put(UUID organizationId, String body) throws Exception {
+            return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                    "/api/v1/admin/organizations/" + organizationId)
+                    .session(session).header("X-CSRF-TOKEN", token)
+                    .contentType(MediaType.APPLICATION_JSON).content(body));
         }
     }
 }

@@ -9,6 +9,9 @@ import com.ldpst.queueforge.organization.model.OrganizationView;
 
 @Repository
 public class OrganizationRepository {
+    public record EditableProfile(String name, String description) {
+    }
+
     private final JdbcTemplate jdbc;
 
     public OrganizationRepository(JdbcTemplate jdbc) {
@@ -50,6 +53,39 @@ public class OrganizationRepository {
                 insert into audit_logs(actor_id,action,entity_type,entity_id,organization_id,created_at)
                 values (?,'ORGANIZATION_CREATED','ORGANIZATION',?,?,now())
                 """, userId, organizationId, organizationId);
+    }
+
+    public EditableProfile lockEditable(UUID userId, UUID organizationId) {
+        return jdbc.query("""
+                select o.name,o.description from organizations o
+                join organization_memberships m on m.organization_id=o.id
+                join roles r on r.id=m.role_id and r.code='ORG_ADMIN'
+                join users u on u.id=m.user_id and u.status='ACTIVE'
+                where o.id=? and o.status='ACTIVE' and m.user_id=? and m.branch_id is null
+                  and m.status='ACTIVE' and m.valid_from<=now()
+                  and (m.valid_to is null or m.valid_to>now())
+                for update of o,m
+                """, rs -> rs.next() ? new EditableProfile(
+                rs.getString("name"), rs.getString("description")) : null,
+                organizationId, userId);
+    }
+
+    public void updateProfile(UUID organizationId, String name, String description) {
+        jdbc.update("""
+                update organizations set name=?,description=?,updated_at=now() where id=?
+                """, name, description, organizationId);
+    }
+
+    public void auditProfileChange(UUID userId, UUID organizationId, EditableProfile previous,
+                                   String name, String description) {
+        jdbc.update("""
+                insert into audit_logs(actor_id,action,entity_type,entity_id,organization_id,
+                                       old_data,new_data,created_at)
+                values (?,'ORGANIZATION_PROFILE_UPDATED','ORGANIZATION',?,?,
+                        jsonb_build_object('name',cast(? as text),'description',cast(? as text)),
+                        jsonb_build_object('name',cast(? as text),'description',cast(? as text)),now())
+                """, userId, organizationId, organizationId,
+                previous.name(), previous.description(), name, description);
     }
 
     public OrganizationView findForAdministrator(UUID userId, UUID organizationId) {

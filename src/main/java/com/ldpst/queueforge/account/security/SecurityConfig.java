@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/confirmation/request").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/organizations").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations/*").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/organizations/*").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")

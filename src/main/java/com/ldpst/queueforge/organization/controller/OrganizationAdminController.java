@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.organization.model.CreateOrganizationRequest;
 import com.ldpst.queueforge.organization.model.OrganizationView;
+import com.ldpst.queueforge.organization.model.UpdateOrganizationRequest;
 import com.ldpst.queueforge.organization.service.OrganizationService;
 
 @RestController
@@ -44,6 +46,13 @@ public class OrganizationAdminController {
     public OrganizationView get(@PathVariable UUID id, Authentication authentication) {
         UUID userId = ((AccountSession) authentication.getPrincipal()).id();
         return organizations.get(userId, id);
+    }
+
+    @PutMapping("/{id}")
+    public OrganizationView update(@PathVariable UUID id, @Valid @RequestBody UpdateOrganizationRequest request,
+                                   Authentication authentication) {
+        UUID userId = ((AccountSession) authentication.getPrincipal()).id();
+        return organizations.update(userId, id, request);
     }
 
     @ExceptionHandler(OrganizationService.Problem.class)
