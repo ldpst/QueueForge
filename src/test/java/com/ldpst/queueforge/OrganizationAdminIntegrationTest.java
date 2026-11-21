@@ -316,6 +316,192 @@ class OrganizationAdminIntegrationTest {
                 """, Integer.class, organizationId)).isZero();
     }
 
+    @Test
+    void administratorConfiguresBranchServiceWindowAndStoredStatusProcedure() throws Exception {
+        var browser = browser();
+        UUID userId = registerAndLogin(browser, email());
+        verifyUser(userId);
+        UUID organizationId = create(browser, "Configured " + UUID.randomUUID());
+        String root = "/api/v1/admin/organizations/" + organizationId + "/branches";
+        String branchBody = """
+                {"name":"Main","address":"First street","timezone":"Europe/Moscow"}
+                """;
+        String branchResponse = browser.post(root, branchBody)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andReturn().getResponse().getContentAsString();
+        UUID branchId = UUID.fromString(JsonPath.read(branchResponse, "$.id"));
+        String branchPath = root + "/" + branchId;
+        browser.get(root).andExpect(jsonPath("$[0].id").value(branchId.toString()));
+        browser.put(branchPath, """
+                {"name":"Main desk","address":"Second street","timezone":"Europe/Moscow"}
+                """).andExpect(jsonPath("$.name").value("Main desk"));
+        browser.get(branchPath).andExpect(jsonPath("$.address").value("Second street"));
+
+        String serviceBody = """
+                {"code":"pay","name":"Payments","description":"Bills","avgServiceTimeMinutes":15}
+                """;
+        String serviceResponse = browser.post(branchPath + "/services", serviceBody)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.code").value("PAY"))
+                .andReturn().getResponse().getContentAsString();
+        UUID serviceId = UUID.fromString(JsonPath.read(serviceResponse, "$.id"));
+        String servicePath = branchPath + "/services/" + serviceId;
+        browser.get(branchPath + "/services").andExpect(jsonPath("$[0].id").value(serviceId.toString()));
+        browser.put(servicePath, """
+                {"code":"pay","name":"Payments updated","avgServiceTimeMinutes":20}
+                """).andExpect(jsonPath("$.avgServiceTimeMinutes").value(20));
+        browser.get(servicePath).andExpect(jsonPath("$.name").value("Payments updated"));
+
+        String windowResponse = browser.post(branchPath + "/windows", "{\"number\":1,\"name\":\"Desk 1\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("CLOSED"))
+                .andReturn().getResponse().getContentAsString();
+        UUID windowId = UUID.fromString(JsonPath.read(windowResponse, "$.id"));
+        String windowPath = branchPath + "/windows/" + windowId;
+        browser.get(branchPath + "/windows").andExpect(jsonPath("$[0].id").value(windowId.toString()));
+        browser.get(windowPath).andExpect(jsonPath("$.number").value(1));
+        browser.get(organizationId).andExpect(jsonPath("$.ready").value(false));
+        browser.put(windowPath + "/services", "{\"serviceIds\":[\"" + serviceId + "\"]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(serviceId.toString()));
+        browser.get(windowPath + "/services").andExpect(jsonPath("$[0]").value(serviceId.toString()));
+        browser.get(organizationId).andExpect(jsonPath("$.ready").value(true));
+
+        browser.put(windowPath + "/status", "{\"status\":\"OPEN\",\"reason\":\"Start\"}")
+                .andExpect(jsonPath("$.status").value("OPEN"));
+        browser.put(windowPath + "/status", "{\"status\":\"PAUSED\"}")
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+        browser.put(windowPath + "/status", "{\"status\":\"CLOSED\"}")
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+        assertThat(jdbc.queryForObject("""
+                select count(*) from window_status_intervals where operator_window_id=?
+                """, Integer.class, windowId)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_logs where actor_id=? and organization_id=? and branch_id=?
+                  and entity_type='operator_windows' and entity_id=?
+                """, Integer.class, userId, organizationId, branchId, windowId)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from window_status_intervals i
+                join organization_memberships m on m.id=i.changed_by_membership_id
+                where i.operator_window_id=? and m.user_id=?
+                """, Integer.class, windowId, userId)).isEqualTo(3);
+
+        browser.put(servicePath + "/active", "{\"active\":false}")
+                .andExpect(jsonPath("$.active").value(false));
+        browser.get(organizationId).andExpect(jsonPath("$.ready").value(false));
+        browser.put(servicePath + "/active", "{\"active\":true}")
+                .andExpect(jsonPath("$.active").value(true));
+        browser.put(branchPath + "/status", "{\"status\":\"DISABLED\"}")
+                .andExpect(jsonPath("$.status").value("DISABLED"));
+        browser.get(organizationId).andExpect(jsonPath("$.ready").value(false));
+        browser.put(windowPath + "/status", "{\"status\":\"OPEN\"}")
+                .andExpect(status().isConflict());
+        browser.put(branchPath + "/status", "{\"status\":\"ACTIVE\"}")
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        browser.get(organizationId).andExpect(jsonPath("$.ready").value(true));
+    }
+
+    @Test
+    void configurationRejectsForeignScopeDuplicatesAndInvalidValues() throws Exception {
+        var first = browser();
+        var second = browser();
+        UUID firstUser = registerAndLogin(first, email());
+        UUID secondUser = registerAndLogin(second, email());
+        verifyUser(firstUser);
+        verifyUser(secondUser);
+        UUID firstOrg = create(first, "Cfg A " + UUID.randomUUID());
+        UUID secondOrg = create(second, "Cfg B " + UUID.randomUUID());
+        String firstRoot = "/api/v1/admin/organizations/" + firstOrg + "/branches";
+        String secondRoot = "/api/v1/admin/organizations/" + secondOrg + "/branches";
+        String branchBody = "{\"name\":\"Main\",\"address\":\"A\",\"timezone\":\"Europe/Moscow\"}";
+        UUID firstBranch = UUID.fromString(JsonPath.read(first.post(firstRoot, branchBody)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        UUID secondBranch = UUID.fromString(JsonPath.read(second.post(secondRoot, branchBody)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        String firstPath = firstRoot + "/" + firstBranch;
+        String secondPath = secondRoot + "/" + secondBranch;
+
+        browser().get(firstRoot).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(firstRoot)
+                .session(first.session).contentType(MediaType.APPLICATION_JSON).content(branchBody))
+                .andExpect(status().isForbidden());
+        first.get(secondRoot).andExpect(status().isNotFound());
+        first.put(secondPath, branchBody).andExpect(status().isNotFound());
+        first.post(firstRoot, "{\"name\":\"main\",\"address\":\"B\",\"timezone\":\"UTC\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.name").exists());
+        first.post(firstRoot, "{\"name\":\"Bad\",\"address\":\"A\",\"timezone\":\"Mars/Base\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.timezone").exists());
+        first.post(firstRoot, "{\"name\":\"Bad\",\"address\":\"\",\"timezone\":\"UTC\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.address").exists());
+
+        String serviceBody = "{\"code\":\"PAY\",\"name\":\"Payments\"}";
+        UUID firstService = UUID.fromString(JsonPath.read(first.post(firstPath + "/services", serviceBody)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        UUID secondService = UUID.fromString(JsonPath.read(second.post(secondPath + "/services", serviceBody)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        first.post(firstPath + "/services", "{\"code\":\"pay\",\"name\":\"Duplicate\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.code").exists());
+        first.post(firstPath + "/services", "{\"code\":\"BAD\",\"name\":\"Bad\",\"avgServiceTimeMinutes\":0}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.avgServiceTimeMinutes").exists());
+        first.put(firstPath + "/services/" + secondService + "/active", "{\"active\":false}")
+                .andExpect(status().isNotFound());
+
+        UUID window = UUID.fromString(JsonPath.read(first.post(firstPath + "/windows", "{\"number\":1}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        String windowPath = firstPath + "/windows/" + window;
+        first.post(firstPath + "/windows", "{\"number\":1}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.number").exists());
+        first.put(windowPath + "/services", "{\"serviceIds\":[\"" + secondService + "\"]}")
+                .andExpect(status().isNotFound());
+        first.get(windowPath + "/services").andExpect(jsonPath("$").isEmpty());
+        first.put(windowPath + "/services", "{\"serviceIds\":[\"" + firstService + "\",\"" + firstService + "\"]}")
+                .andExpect(jsonPath("$.length()").value(1));
+        first.put(windowPath + "/status", "{\"status\":\"PAUSED\"}")
+                .andExpect(status().isConflict());
+
+        jdbc.update("update organization_memberships set status='SUSPENDED' where user_id=? and organization_id=?",
+                firstUser, firstOrg);
+        first.get(firstRoot).andExpect(status().isNotFound());
+        first.post(firstRoot, branchBody).andExpect(status().isNotFound());
+        jdbc.update("update organization_memberships set status='ACTIVE' where user_id=? and organization_id=?",
+                firstUser, firstOrg);
+        jdbc.update("update organizations set status='DISABLED' where id=?", firstOrg);
+        first.post(firstRoot, branchBody).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select count(*) from branches where organization_id=?", Integer.class, firstOrg))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void failedConfigurationAuditRollsBackBranchCreation() throws Exception {
+        var browser = browser();
+        UUID userId = registerAndLogin(browser, email());
+        verifyUser(userId);
+        UUID organizationId = create(browser, "Audit branch " + UUID.randomUUID());
+        String name = "Rollback branch " + UUID.randomUUID();
+        jdbc.execute("""
+                create function reject_branch_audit_for_test() returns trigger language plpgsql as $$
+                begin
+                    if new.action='BRANCH_CREATED' then
+                        raise exception using errcode='23514', message='forced branch audit failure';
+                    end if;
+                    return new;
+                end $$
+                """);
+        jdbc.execute("""
+                create trigger reject_branch_audit_for_test before insert on audit_logs
+                for each row execute function reject_branch_audit_for_test()
+                """);
+        try {
+            String body = "{\"name\":\"" + name + "\",\"address\":\"A\",\"timezone\":\"UTC\"}";
+            assertThatThrownBy(() -> browser.post(
+                    "/api/v1/admin/organizations/" + organizationId + "/branches", body))
+                    .isInstanceOf(ServletException.class)
+                    .hasCauseInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("drop trigger reject_branch_audit_for_test on audit_logs");
+            jdbc.execute("drop function reject_branch_audit_for_test()");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from branches where name=?", Integer.class, name))
+                .isZero();
+    }
+
     private Browser browser() throws Exception {
         var response = mvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk()).andReturn();
@@ -378,6 +564,17 @@ class OrganizationAdminIntegrationTest {
                     "/api/v1/admin/organizations/" + organizationId)
                     .session(session).header("X-CSRF-TOKEN", token)
                     .contentType(MediaType.APPLICATION_JSON).content(body));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions put(String path, String body) throws Exception {
+            return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+                    .session(session).header("X-CSRF-TOKEN", token)
+                    .contentType(MediaType.APPLICATION_JSON).content(body));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions get(String path) throws Exception {
+            return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+                    .session(session));
         }
     }
 }

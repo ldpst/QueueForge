@@ -9,7 +9,7 @@ import com.ldpst.queueforge.organization.model.OrganizationView;
 
 @Repository
 public class OrganizationRepository {
-    public record EditableProfile(String name, String description) {
+    public record EditableProfile(UUID membershipId, String name, String description) {
     }
 
     private final JdbcTemplate jdbc;
@@ -57,7 +57,7 @@ public class OrganizationRepository {
 
     public EditableProfile lockEditable(UUID userId, UUID organizationId) {
         return jdbc.query("""
-                select o.name,o.description from organizations o
+                select m.id as membership_id,o.name,o.description from organizations o
                 join organization_memberships m on m.organization_id=o.id
                 join roles r on r.id=m.role_id and r.code='ORG_ADMIN'
                 join users u on u.id=m.user_id and u.status='ACTIVE'
@@ -66,7 +66,7 @@ public class OrganizationRepository {
                   and (m.valid_to is null or m.valid_to>now())
                 for update of o,m
                 """, rs -> rs.next() ? new EditableProfile(
-                rs.getString("name"), rs.getString("description")) : null,
+                rs.getObject("membership_id", UUID.class), rs.getString("name"), rs.getString("description")) : null,
                 organizationId, userId);
     }
 

@@ -69,6 +69,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/organizations").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations/*").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/admin/organizations/*").authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/admin/organizations/*/branches",
+                                "/api/v1/admin/organizations/*/branches/*",
+                                "/api/v1/admin/organizations/*/branches/*/services",
+                                "/api/v1/admin/organizations/*/branches/*/services/*",
+                                "/api/v1/admin/organizations/*/branches/*/windows",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/services").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/admin/organizations/*/branches",
+                                "/api/v1/admin/organizations/*/branches/*/services",
+                                "/api/v1/admin/organizations/*/branches/*/windows").authenticated()
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/v1/admin/organizations/*/branches/*",
+                                "/api/v1/admin/organizations/*/branches/*/status",
+                                "/api/v1/admin/organizations/*/branches/*/services/*",
+                                "/api/v1/admin/organizations/*/branches/*/services/*/active",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/status",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/services").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")
