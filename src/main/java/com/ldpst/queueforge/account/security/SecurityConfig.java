@@ -88,6 +88,18 @@ public class SecurityConfig {
                                 "/api/v1/admin/organizations/*/branches/*/services/*/active",
                                 "/api/v1/admin/organizations/*/branches/*/windows/*/status",
                                 "/api/v1/admin/organizations/*/branches/*/windows/*/services").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/staff/invitations/accept",
+                                "/api/v1/admin/organizations/*/invitations",
+                                "/api/v1/admin/organizations/*/invitations/*/resend",
+                                "/api/v1/admin/organizations/*/invitations/*/revoke",
+                                "/api/v1/admin/organizations/*/memberships/*/revoke",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/operator").authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/admin/organizations/*/invitations",
+                                "/api/v1/admin/organizations/*/memberships",
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/operator").authenticated()
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/api/v1/admin/organizations/*/branches/*/windows/*/operator").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")

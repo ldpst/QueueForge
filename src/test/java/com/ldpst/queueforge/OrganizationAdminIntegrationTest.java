@@ -502,6 +502,20 @@ class OrganizationAdminIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void staffInvitationNeedsConfiguredMailDelivery() throws Exception {
+        var browser = browser();
+        UUID userId = registerAndLogin(browser, email());
+        verifyUser(userId);
+        UUID organizationId = create(browser, "No mail " + UUID.randomUUID());
+        String invitedEmail = email();
+        browser.post("/api/v1/admin/organizations/" + organizationId + "/invitations",
+                "{\"email\":\"" + invitedEmail + "\",\"role\":\"ORG_ADMIN\"}")
+                .andExpect(status().isServiceUnavailable());
+        assertThat(jdbc.queryForObject("select count(*) from staff_invitations where email=?", Integer.class,
+                invitedEmail)).isZero();
+    }
+
     private Browser browser() throws Exception {
         var response = mvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk()).andReturn();

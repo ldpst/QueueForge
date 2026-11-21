@@ -34,9 +34,16 @@ public class AccountMailer {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
-        message.setSubject("VERIFY_EMAIL".equals(purpose) ? "QueueForge: подтверждение e-mail"
-                : "QueueForge: восстановление пароля");
-        message.setText(("VERIFY_EMAIL".equals(purpose) ? "Код подтверждения: " : "Код сброса пароля: ")
+        message.setSubject(switch (purpose) {
+            case "VERIFY_EMAIL" -> "QueueForge: подтверждение e-mail";
+            case "INVITE_STAFF" -> "QueueForge: приглашение сотрудника";
+            default -> "QueueForge: восстановление пароля";
+        });
+        message.setText((switch (purpose) {
+            case "VERIFY_EMAIL" -> "Код подтверждения: ";
+            case "INVITE_STAFF" -> "Код приглашения: ";
+            default -> "Код сброса пароля: ";
+        })
                 + token + "\nЕсли вы не запрашивали это письмо, проигнорируйте его.");
         try {
             sender.send(message);
