@@ -27,7 +27,8 @@ class P0DatabaseIntegrationTest {
                 "operator_window_services", "outbox_events", "users", "roles", "user_roles",
                 "organization_memberships", "client_profiles", "window_status_intervals",
                 "notification_preferences", "telegram_bindings", "notifications", "login_rate_limits",
-                "account_tokens", "staff_invitations", "operator_window_assignments"));
+                "account_tokens", "staff_invitations", "operator_window_assignments",
+                "ticket_issue_requests"));
 
         assertThat(jdbc.queryForList("""
                 select p.proname || ':' || p.prokind::text || ':' || l.lanname
@@ -57,9 +58,9 @@ class P0DatabaseIntegrationTest {
 
     @Test
     void migrationsCanBeAppliedAgainWithoutChanges() {
-        assertThat(flyway.info().applied()).hasSize(15);
+        assertThat(flyway.info().applied()).hasSize(16);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class))
-                .isEqualTo(15);
+                .isEqualTo(16);
     }
 }

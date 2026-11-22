@@ -73,6 +73,14 @@ public class QueueCommandRepository {
                 """, params);
     }
 
+    public StoredTicket ownedTicket(UUID ticketId, UUID userId) {
+        return jdbc.query("""
+                select t.* from tickets t join client_profiles cp on cp.id=t.client_profile_id
+                where t.id=:ticketId and cp.user_id=:userId
+                """, new MapSqlParameterSource("ticketId", ticketId).addValue("userId", userId),
+                rs -> rs.next() ? map(rs) : null);
+    }
+
     public void setOperatorWindowStatus(UUID windowId, String status, UUID membershipId, String reason, Instant now) {
         requireTransaction();
         var params = at(now).addValue("windowId", windowId).addValue("status", status)

@@ -72,6 +72,9 @@ public class SecurityConfig {
                                 "/api/v1/auth/email/confirm", "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tickets/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/tickets", "/api/v1/tickets/*/cancel")
+                        .authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/confirmation/request").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/organizations").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations/*").authenticated()

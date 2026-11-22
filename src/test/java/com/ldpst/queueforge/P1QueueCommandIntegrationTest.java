@@ -123,7 +123,7 @@ class P1QueueCommandIntegrationTest {
             for (int i = 0; i < 20; i++) {
                 results.add(pool.submit(() -> {
                     start.await();
-                    return inTransaction(() -> commands.issueTicket(f.branchId(), f.serviceId(), 0, f.clientId(), Instant.now()).sequenceNumber());
+                    return inTransaction(() -> commands.issueTicket(f.branchId(), f.serviceId(), 0, null, Instant.now()).sequenceNumber());
                 }));
             }
             start.countDown();
@@ -144,7 +144,7 @@ class P1QueueCommandIntegrationTest {
         inTransaction(() -> {
             commands.setOperatorWindowStatus(f.windowA(), "OPEN", f.membershipId(), null, time.plusSeconds(1));
             commands.setOperatorWindowStatus(f.windowB(), "OPEN", f.membershipId(), null, time.plusSeconds(1));
-            commands.issueTicket(f.branchId(), f.serviceId(), 0, f.clientId(), time);
+            commands.issueTicket(f.branchId(), f.serviceId(), 0, null, time);
             return null;
         });
         var first = parallel(() -> commands.callNextTicket(f.windowA(), null, time.plusSeconds(2)),
@@ -154,14 +154,14 @@ class P1QueueCommandIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from tickets where branch_id=? and status='CALLED'", Integer.class, f.branchId())).isEqualTo(1);
 
         var other = first.get(0) instanceof StoredTicket ? f.windowB() : f.windowA();
-        inTransaction(() -> commands.issueTicket(f.branchId(), f.serviceId(), 0, f.clientId(), time));
+        inTransaction(() -> commands.issueTicket(f.branchId(), f.serviceId(), 0, null, time));
         assertThat(inTransaction(() -> commands.callNextTicket(other, null, time.plusSeconds(3))).status()).isEqualTo("CALLED");
 
         inTransaction(() -> {
             commands.transitionTicket(jdbc.queryForObject("select id from tickets where operator_window_id=? and status='CALLED'", UUID.class, f.windowA()),
                     "SKIPPED", null, f.userId(), time.plusSeconds(4));
-            commands.issueTicket(f.branchId(), f.serviceId(), 0, f.clientId(), time);
-            commands.issueTicket(f.branchId(), f.serviceId(), 0, f.clientId(), time);
+            commands.issueTicket(f.branchId(), f.serviceId(), 0, null, time);
+            commands.issueTicket(f.branchId(), f.serviceId(), 0, null, time);
             return null;
         });
         var sameWindow = parallel(() -> commands.callNextTicket(f.windowA(), null, time.plusSeconds(5)),
