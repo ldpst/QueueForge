@@ -30,6 +30,8 @@ import com.ldpst.queueforge.organization.model.WindowOperatorView;
 import com.ldpst.queueforge.organization.repository.ConfigurationRepository;
 import com.ldpst.queueforge.organization.repository.OrganizationRepository;
 import com.ldpst.queueforge.organization.repository.StaffRepository;
+import com.ldpst.queueforge.common.PageBounds;
+import com.ldpst.queueforge.common.PageResult;
 
 @Service
 public class StaffService {
@@ -89,9 +91,11 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffInvitationView> invitations(UUID actor, UUID organizationId) {
+    public PageResult<StaffInvitationView> invitations(UUID actor, UUID organizationId, int page, int size) {
         requireRead(actor, organizationId);
-        return staff.invitations(organizationId);
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(staff.invitations(organizationId, bounds.size(), bounds.offset()),
+                page, size, staff.countInvitations(organizationId));
     }
 
     @Transactional
@@ -152,9 +156,11 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffMembershipView> memberships(UUID actor, UUID organizationId) {
+    public PageResult<StaffMembershipView> memberships(UUID actor, UUID organizationId, int page, int size) {
         requireRead(actor, organizationId);
-        return staff.memberships(organizationId);
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(staff.memberships(organizationId, bounds.size(), bounds.offset()),
+                page, size, staff.countMemberships(organizationId));
     }
 
     @Transactional

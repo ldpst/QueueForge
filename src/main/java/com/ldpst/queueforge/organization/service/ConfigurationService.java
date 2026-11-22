@@ -21,6 +21,8 @@ import com.ldpst.queueforge.organization.model.WindowRequest;
 import com.ldpst.queueforge.organization.model.WindowView;
 import com.ldpst.queueforge.organization.repository.ConfigurationRepository;
 import com.ldpst.queueforge.organization.repository.OrganizationRepository;
+import com.ldpst.queueforge.common.PageBounds;
+import com.ldpst.queueforge.common.PageResult;
 import com.ldpst.queueforge.ticket.repository.QueueCommandRepository;
 import com.ldpst.queueforge.ticket.repository.StoredOperationException;
 
@@ -53,9 +55,11 @@ public class ConfigurationService {
     }
 
     @Transactional(readOnly = true)
-    public List<BranchView> branches(UUID actor, UUID organizationId) {
+    public PageResult<BranchView> branches(UUID actor, UUID organizationId, int page, int size) {
         requireRead(actor, organizationId);
-        return configuration.branches(organizationId);
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(configuration.branches(organizationId, bounds.size(), bounds.offset()),
+                page, size, configuration.countBranches(organizationId));
     }
 
     @Transactional(readOnly = true)
@@ -110,10 +114,13 @@ public class ConfigurationService {
     }
 
     @Transactional(readOnly = true)
-    public List<QueueServiceView> services(UUID actor, UUID organizationId, UUID branchId) {
+    public PageResult<QueueServiceView> services(UUID actor, UUID organizationId, UUID branchId,
+                                                int page, int size) {
         requireRead(actor, organizationId);
         requireBranch(organizationId, branchId);
-        return configuration.services(branchId);
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(configuration.services(branchId, bounds.size(), bounds.offset()),
+                page, size, configuration.countServices(branchId));
     }
 
     @Transactional(readOnly = true)
@@ -176,10 +183,13 @@ public class ConfigurationService {
     }
 
     @Transactional(readOnly = true)
-    public List<WindowView> windows(UUID actor, UUID organizationId, UUID branchId) {
+    public PageResult<WindowView> windows(UUID actor, UUID organizationId, UUID branchId,
+                                         int page, int size) {
         requireRead(actor, organizationId);
         requireBranch(organizationId, branchId);
-        return configuration.windows(branchId);
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(configuration.windows(branchId, bounds.size(), bounds.offset()),
+                page, size, configuration.countWindows(branchId));
     }
 
     @Transactional(readOnly = true)

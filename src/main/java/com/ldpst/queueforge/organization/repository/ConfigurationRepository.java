@@ -20,11 +20,15 @@ public class ConfigurationRepository {
         this.jdbc = jdbc;
     }
 
-    public List<BranchView> branches(UUID organizationId) {
+    public long countBranches(UUID organizationId) {
+        return jdbc.queryForObject("select count(*) from branches where organization_id=?", Long.class, organizationId);
+    }
+
+    public List<BranchView> branches(UUID organizationId, int limit, int offset) {
         return jdbc.query("""
                 select id,name,address,timezone,status from branches
-                where organization_id=? order by name,id
-                """, (rs, row) -> branch(rs), organizationId);
+                where organization_id=? order by lower(name),id limit ? offset ?
+                """, (rs, row) -> branch(rs), organizationId, limit, offset);
     }
 
     public BranchView branch(UUID organizationId, UUID branchId) {
@@ -50,11 +54,15 @@ public class ConfigurationRepository {
         jdbc.update("update branches set status=?,updated_at=now() where id=?", status, branchId);
     }
 
-    public List<QueueServiceView> services(UUID branchId) {
+    public long countServices(UUID branchId) {
+        return jdbc.queryForObject("select count(*) from queue_services where branch_id=?", Long.class, branchId);
+    }
+
+    public List<QueueServiceView> services(UUID branchId, int limit, int offset) {
         return jdbc.query("""
                 select id,code,name,description,avg_service_time_minutes,is_active
-                from queue_services where branch_id=? order by name,id
-                """, (rs, row) -> service(rs), branchId);
+                from queue_services where branch_id=? order by lower(name),id limit ? offset ?
+                """, (rs, row) -> service(rs), branchId, limit, offset);
     }
 
     public QueueServiceView service(UUID branchId, UUID serviceId) {
@@ -83,10 +91,15 @@ public class ConfigurationRepository {
         jdbc.update("update queue_services set is_active=?,updated_at=now() where id=?", active, serviceId);
     }
 
-    public List<WindowView> windows(UUID branchId) {
+    public long countWindows(UUID branchId) {
+        return jdbc.queryForObject("select count(*) from operator_windows where branch_id=?", Long.class, branchId);
+    }
+
+    public List<WindowView> windows(UUID branchId, int limit, int offset) {
         return jdbc.query("""
-                select id,number,name,status from operator_windows where branch_id=? order by number,id
-                """, (rs, row) -> window(rs), branchId);
+                select id,number,name,status from operator_windows where branch_id=?
+                order by number,id limit ? offset ?
+                """, (rs, row) -> window(rs), branchId, limit, offset);
     }
 
     public WindowView window(UUID branchId, UUID windowId) {

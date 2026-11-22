@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
@@ -32,6 +33,7 @@ import com.ldpst.queueforge.organization.model.WindowServicesRequest;
 import com.ldpst.queueforge.organization.model.WindowStatusRequest;
 import com.ldpst.queueforge.organization.model.WindowView;
 import com.ldpst.queueforge.organization.service.ConfigurationService;
+import com.ldpst.queueforge.common.PageResult;
 
 @RestController
 @RequestMapping("/api/v1/admin/organizations/{organizationId}/branches")
@@ -43,8 +45,11 @@ public class ConfigurationController {
     }
 
     @GetMapping
-    public List<BranchView> branches(@PathVariable UUID organizationId, Authentication authentication) {
-        return configuration.branches(actor(authentication), organizationId);
+    public PageResult<BranchView> branches(@PathVariable UUID organizationId,
+                                           @RequestParam(defaultValue = "0") int page,
+                                           @RequestParam(defaultValue = "20") int size,
+                                           Authentication authentication) {
+        return configuration.branches(actor(authentication), organizationId, page, size);
     }
 
     @PostMapping
@@ -75,9 +80,11 @@ public class ConfigurationController {
     }
 
     @GetMapping("/{branchId}/services")
-    public List<QueueServiceView> services(@PathVariable UUID organizationId, @PathVariable UUID branchId,
-                                           Authentication authentication) {
-        return configuration.services(actor(authentication), organizationId, branchId);
+    public PageResult<QueueServiceView> services(@PathVariable UUID organizationId, @PathVariable UUID branchId,
+                                                  @RequestParam(defaultValue = "0") int page,
+                                                  @RequestParam(defaultValue = "20") int size,
+                                                  Authentication authentication) {
+        return configuration.services(actor(authentication), organizationId, branchId, page, size);
     }
 
     @PostMapping("/{branchId}/services")
@@ -114,9 +121,11 @@ public class ConfigurationController {
     }
 
     @GetMapping("/{branchId}/windows")
-    public List<WindowView> windows(@PathVariable UUID organizationId, @PathVariable UUID branchId,
-                                    Authentication authentication) {
-        return configuration.windows(actor(authentication), organizationId, branchId);
+    public PageResult<WindowView> windows(@PathVariable UUID organizationId, @PathVariable UUID branchId,
+                                          @RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "20") int size,
+                                          Authentication authentication) {
+        return configuration.windows(actor(authentication), organizationId, branchId, page, size);
     }
 
     @PostMapping("/{branchId}/windows")
@@ -168,6 +177,11 @@ public class ConfigurationController {
             case INACTIVE_BRANCH -> ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     "Branch is disabled");
         };
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail invalidPage() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid page or size");
     }
 
     private ProblemDetail fieldProblem(HttpStatus status, String message, String field) {

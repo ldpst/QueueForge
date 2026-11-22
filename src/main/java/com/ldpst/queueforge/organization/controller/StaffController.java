@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
@@ -26,6 +27,7 @@ import com.ldpst.queueforge.organization.model.StaffMembershipView;
 import com.ldpst.queueforge.organization.model.WindowOperatorRequest;
 import com.ldpst.queueforge.organization.model.WindowOperatorView;
 import com.ldpst.queueforge.organization.service.StaffService;
+import com.ldpst.queueforge.common.PageResult;
 
 @RestController
 public class StaffController {
@@ -43,9 +45,11 @@ public class StaffController {
     }
 
     @GetMapping("/api/v1/admin/organizations/{organizationId}/invitations")
-    public List<StaffInvitationView> invitations(@PathVariable UUID organizationId,
-                                                  Authentication authentication) {
-        return staff.invitations(actor(authentication), organizationId);
+    public PageResult<StaffInvitationView> invitations(@PathVariable UUID organizationId,
+                                                       @RequestParam(defaultValue = "0") int page,
+                                                       @RequestParam(defaultValue = "20") int size,
+                                                       Authentication authentication) {
+        return staff.invitations(actor(authentication), organizationId, page, size);
     }
 
     @PostMapping("/api/v1/admin/organizations/{organizationId}/invitations/{invitationId}/resend")
@@ -69,9 +73,11 @@ public class StaffController {
     }
 
     @GetMapping("/api/v1/admin/organizations/{organizationId}/memberships")
-    public List<StaffMembershipView> memberships(@PathVariable UUID organizationId,
-                                                  Authentication authentication) {
-        return staff.memberships(actor(authentication), organizationId);
+    public PageResult<StaffMembershipView> memberships(@PathVariable UUID organizationId,
+                                                       @RequestParam(defaultValue = "0") int page,
+                                                       @RequestParam(defaultValue = "20") int size,
+                                                       Authentication authentication) {
+        return staff.memberships(actor(authentication), organizationId, page, size);
     }
 
     @PostMapping("/api/v1/admin/organizations/{organizationId}/memberships/{membershipId}/revoke")
@@ -124,6 +130,11 @@ public class StaffController {
             case INACTIVE_BRANCH -> ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     "Branch is disabled");
         };
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail invalidPage() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid page or size");
     }
 
     private ProblemDetail fieldProblem(HttpStatus status, String message, String field) {

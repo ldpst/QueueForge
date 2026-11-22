@@ -60,7 +60,14 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsSource))
                 .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/organizations", "/api/v1/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/organizations",
+                                "/api/v1/organizations/*",
+                                "/api/v1/organizations/*/branches",
+                                "/api/v1/organizations/*/branches/*",
+                                "/api/v1/organizations/*/branches/*/services",
+                                "/api/v1/organizations/*/branches/*/services/*",
+                                "/api/v1/organizations/*/branches/*/services/*/queue",
+                                "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/email/confirm", "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset").permitAll()

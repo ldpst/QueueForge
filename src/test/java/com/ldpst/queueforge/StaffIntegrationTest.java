@@ -64,6 +64,12 @@ class StaffIntegrationTest {
                 .andExpect(jsonPath("$.email").value(employeeEmail))
                 .andReturn().getResponse().getContentAsString();
         UUID invitationId = UUID.fromString(JsonPath.read(response, "$.id"));
+        owner.get(invitePath + "?size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(invitationId.toString()));
+        owner.get(invitePath + "?page=1&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        owner.get(invitePath + "?size=101").andExpect(status().isBadRequest());
         assertThat(response).doesNotContain("token");
         String token = invitationToken(employeeEmail, 1);
         assertThat(jdbc.queryForObject("select token_hash from staff_invitations where id=?", String.class, invitationId))
@@ -144,9 +150,12 @@ class StaffIntegrationTest {
         colleague.post("/api/v1/admin/organizations/" + org + "/branches",
                 "{\"name\":\"Colleague branch\",\"address\":\"A\",\"timezone\":\"UTC\"}")
                 .andExpect(status().isCreated());
-        owner.get(invitePath).andExpect(jsonPath("$[0].status").value("ACCEPTED"));
+        owner.get(invitePath).andExpect(jsonPath("$.items[0].status").value("ACCEPTED"));
         owner.get("/api/v1/admin/organizations/" + org + "/memberships")
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.items.length()").value(2));
+        owner.get("/api/v1/admin/organizations/" + org + "/memberships?page=1&size=1")
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items.length()").value(1));
         owner.post("/api/v1/admin/organizations/" + org + "/memberships/"
                 + jdbc.queryForObject("select id from organization_memberships where user_id=? and organization_id=? and branch_id is null", UUID.class, ownerId, org)
                 + "/revoke", "{}").andExpect(status().isConflict());

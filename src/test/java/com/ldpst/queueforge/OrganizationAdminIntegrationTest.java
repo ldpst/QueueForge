@@ -331,7 +331,7 @@ class OrganizationAdminIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         UUID branchId = UUID.fromString(JsonPath.read(branchResponse, "$.id"));
         String branchPath = root + "/" + branchId;
-        browser.get(root).andExpect(jsonPath("$[0].id").value(branchId.toString()));
+        browser.get(root).andExpect(jsonPath("$.items[0].id").value(branchId.toString()));
         browser.put(branchPath, """
                 {"name":"Main desk","address":"Second street","timezone":"Europe/Moscow"}
                 """).andExpect(jsonPath("$.name").value("Main desk"));
@@ -345,7 +345,7 @@ class OrganizationAdminIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         UUID serviceId = UUID.fromString(JsonPath.read(serviceResponse, "$.id"));
         String servicePath = branchPath + "/services/" + serviceId;
-        browser.get(branchPath + "/services").andExpect(jsonPath("$[0].id").value(serviceId.toString()));
+        browser.get(branchPath + "/services").andExpect(jsonPath("$.items[0].id").value(serviceId.toString()));
         browser.put(servicePath, """
                 {"code":"pay","name":"Payments updated","avgServiceTimeMinutes":20}
                 """).andExpect(jsonPath("$.avgServiceTimeMinutes").value(20));
@@ -356,7 +356,7 @@ class OrganizationAdminIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         UUID windowId = UUID.fromString(JsonPath.read(windowResponse, "$.id"));
         String windowPath = branchPath + "/windows/" + windowId;
-        browser.get(branchPath + "/windows").andExpect(jsonPath("$[0].id").value(windowId.toString()));
+        browser.get(branchPath + "/windows").andExpect(jsonPath("$.items[0].id").value(windowId.toString()));
         browser.get(windowPath).andExpect(jsonPath("$.number").value(1));
         browser.get(organizationId).andExpect(jsonPath("$.ready").value(false));
         browser.put(windowPath + "/services", "{\"serviceIds\":[\"" + serviceId + "\"]}")
@@ -466,6 +466,48 @@ class OrganizationAdminIntegrationTest {
         first.post(firstRoot, branchBody).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("select count(*) from branches where organization_id=?", Integer.class, firstOrg))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void configurationListsUseStableBoundedPages() throws Exception {
+        var browser = browser();
+        UUID owner = registerAndLogin(browser, email());
+        verifyUser(owner);
+        UUID organization = create(browser, "Paged " + UUID.randomUUID());
+        String branches = "/api/v1/admin/organizations/" + organization + "/branches";
+        for (String name : new String[] {"C", "A", "B"}) {
+            browser.post(branches, "{\"name\":\"" + name
+                    + "\",\"address\":\"Street\",\"timezone\":\"UTC\"}")
+                    .andExpect(status().isCreated());
+        }
+        browser.get(branches + "?size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[0].name").value("A"));
+        browser.get(branches + "?page=1&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("B"));
+        browser.get(branches + "?page=3&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        browser.get(branches + "?size=101").andExpect(status().isBadRequest());
+        browser.get(branches + "?page=2147483647&size=100").andExpect(status().isBadRequest());
+
+        UUID branch = jdbc.queryForObject("select id from branches where organization_id=? and name='A'",
+                UUID.class, organization);
+        String root = branches + "/" + branch;
+        for (String name : new String[] {"C", "A", "B"}) {
+            browser.post(root + "/services", "{\"code\":\"" + name
+                    + "\",\"name\":\"" + name + "\"}").andExpect(status().isCreated());
+        }
+        browser.get(root + "/services?page=1&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[0].name").value("B"));
+        for (int number : new int[] {3, 1, 2}) {
+            browser.post(root + "/windows", "{\"number\":" + number + "}")
+                    .andExpect(status().isCreated());
+        }
+        browser.get(root + "/windows?page=1&size=1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[0].number").value(2));
     }
 
     @Test

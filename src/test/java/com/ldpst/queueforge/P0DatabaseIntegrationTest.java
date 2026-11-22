@@ -57,9 +57,9 @@ class P0DatabaseIntegrationTest {
 
     @Test
     void migrationsCanBeAppliedAgainWithoutChanges() {
-        assertThat(flyway.info().applied()).hasSize(14);
+        assertThat(flyway.info().applied()).hasSize(15);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class))
-                .isEqualTo(14);
+                .isEqualTo(15);
     }
 }

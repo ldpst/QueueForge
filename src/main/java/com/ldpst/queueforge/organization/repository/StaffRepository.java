@@ -41,13 +41,18 @@ public class StaffRepository {
                 """, UUID.class, organizationId, branchId, email, hash, actor, role);
     }
 
-    public List<StaffInvitationView> invitations(UUID organizationId) {
+    public long countInvitations(UUID organizationId) {
+        return jdbc.queryForObject("select count(*) from staff_invitations where organization_id=?",
+                Long.class, organizationId);
+    }
+
+    public List<StaffInvitationView> invitations(UUID organizationId, int limit, int offset) {
         return jdbc.query("""
                 select i.id,i.organization_id,i.branch_id,i.email,r.code as role,i.expires_at,
                        i.accepted_at,i.revoked_at,i.last_sent_at
                 from staff_invitations i join roles r on r.id=i.role_id
-                where i.organization_id=? order by i.created_at desc,i.id desc
-                """, (rs, row) -> invitation(rs).view(), organizationId);
+                where i.organization_id=? order by i.created_at desc,i.id desc limit ? offset ?
+                """, (rs, row) -> invitation(rs).view(), organizationId, limit, offset);
     }
 
     public Invitation invitation(UUID organizationId, UUID invitationId, boolean lock) {
@@ -112,13 +117,18 @@ public class StaffRepository {
                 """, userId, role);
     }
 
-    public List<StaffMembershipView> memberships(UUID organizationId) {
+    public long countMemberships(UUID organizationId) {
+        return jdbc.queryForObject("select count(*) from organization_memberships where organization_id=?",
+                Long.class, organizationId);
+    }
+
+    public List<StaffMembershipView> memberships(UUID organizationId, int limit, int offset) {
         return jdbc.query("""
                 select m.id,m.user_id,m.organization_id,m.branch_id,r.code as role,m.status,
                        m.valid_from,m.valid_to
                 from organization_memberships m left join roles r on r.id=m.role_id
-                where m.organization_id=? order by m.created_at desc,m.id desc
-                """, (rs, row) -> membership(rs), organizationId);
+                where m.organization_id=? order by m.created_at desc,m.id desc limit ? offset ?
+                """, (rs, row) -> membership(rs), organizationId, limit, offset);
     }
 
     public StaffMembershipView membership(UUID organizationId, UUID membershipId, boolean lock) {
