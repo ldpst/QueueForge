@@ -108,6 +108,19 @@ public class ConfigurationRepository {
                 """, rs -> rs.next() ? window(rs) : null, branchId, windowId);
     }
 
+    public WindowView lockWindow(UUID branchId, UUID windowId) {
+        return jdbc.query("""
+                select id,number,name,status from operator_windows
+                where branch_id=? and id=? for update
+                """, rs -> rs.next() ? window(rs) : null, branchId, windowId);
+    }
+
+    public boolean hasActiveTicket(UUID windowId) {
+        return jdbc.query("""
+                select 1 from tickets where operator_window_id=? and status in ('CALLED','IN_SERVICE')
+                """, (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs -> rs.next(), windowId);
+    }
+
     public UUID insertWindow(UUID branchId, int number, String name) {
         return jdbc.queryForObject("""
                 insert into operator_windows(branch_id,number,name,status,created_at,updated_at)

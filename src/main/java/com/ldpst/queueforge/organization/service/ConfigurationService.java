@@ -28,7 +28,7 @@ import com.ldpst.queueforge.ticket.repository.StoredOperationException;
 
 @Service
 public class ConfigurationService {
-    public enum ProblemKind { NOT_FOUND, INVALID_TIMEZONE, DUPLICATE, INVALID_TRANSITION, INACTIVE_BRANCH }
+    public enum ProblemKind { NOT_FOUND, INVALID_TIMEZONE, DUPLICATE, INVALID_TRANSITION, INACTIVE_BRANCH, ACTIVE_TICKET }
 
     public static class Problem extends RuntimeException {
         private final ProblemKind kind;
@@ -218,11 +218,15 @@ public class ConfigurationService {
                                       UUID windowId, String status, String reason) {
         var administrator = requireWrite(actor, organizationId);
         BranchView branch = requireBranch(organizationId, branchId);
-        WindowView before = requireWindow(branchId, windowId);
+        WindowView before = configuration.lockWindow(branchId, windowId);
+        if (before == null) throw new Problem(ProblemKind.NOT_FOUND, null);
         if (status.equals("OPEN") && !branch.status().equals("ACTIVE")) {
             throw new Problem(ProblemKind.INACTIVE_BRANCH, null);
         }
         if (!before.status().equals(status)) {
+            if (!status.equals("OPEN") && configuration.hasActiveTicket(windowId)) {
+                throw new Problem(ProblemKind.ACTIVE_TICKET, null);
+            }
             commands.setActor(actor);
             try {
                 commands.setOperatorWindowStatus(windowId, status, administrator.membershipId(),

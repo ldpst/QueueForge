@@ -75,6 +75,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/tickets/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tickets", "/api/v1/tickets/*/cancel")
                         .authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/operator/windows/*/status").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/operator/windows/*/call",
+                                "/api/v1/operator/windows/*/tickets/*/start",
+                                "/api/v1/operator/windows/*/tickets/*/complete",
+                                "/api/v1/operator/windows/*/tickets/*/skip").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/confirmation/request").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/organizations").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations/*").authenticated()

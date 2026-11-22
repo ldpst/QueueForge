@@ -176,6 +176,8 @@ public class ConfigurationController {
                     "Invalid window status transition");
             case INACTIVE_BRANCH -> ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     "Branch is disabled");
+            case ACTIVE_TICKET -> ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                    "Window has an active ticket");
         };
     }
 
