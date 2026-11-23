@@ -97,8 +97,10 @@ class OperatorTicketIntegrationTest {
         operator.put(root + "/status", "{\"status\":\"CLOSED\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
         assertThat(jdbc.queryForList("""
-                select new_status from ticket_status_history where ticket_id=? order by changed_at,id
-                """, String.class, ticket)).containsExactly("WAITING", "CALLED", "IN_SERVICE", "COMPLETED");
+                select coalesce(old_status,'<start>') || '->' || new_status
+                from ticket_status_history where ticket_id=?
+                """, String.class, ticket)).containsExactlyInAnyOrder("<start>->WAITING", "WAITING->CALLED",
+                "CALLED->IN_SERVICE", "IN_SERVICE->COMPLETED");
         assertThat(jdbc.queryForObject("select count(*) from outbox_events where aggregate_id=?",
                 Integer.class, ticket)).isEqualTo(4);
         assertThat(jdbc.queryForObject("""

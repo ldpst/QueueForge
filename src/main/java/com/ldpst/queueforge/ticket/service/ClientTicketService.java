@@ -68,13 +68,6 @@ public class ClientTicketService {
         }
     }
 
-    @Transactional(readOnly = true)
-    public TicketView own(UUID actor, UUID ticketId) {
-        var ticket = commands.ownedTicket(ticketId, actor);
-        if (ticket == null) throw new Problem(ProblemKind.NOT_FOUND);
-        return TicketView.from(ticket);
-    }
-
     @Transactional
     public TicketView cancel(UUID actor, UUID ticketId) {
         commands.setActor(actor);

@@ -67,12 +67,13 @@ public class SecurityConfig {
                                 "/api/v1/organizations/*/branches/*/services",
                                 "/api/v1/organizations/*/branches/*/services/*",
                                 "/api/v1/organizations/*/branches/*/services/*/queue",
+                                "/api/v1/organizations/*/branches/*/board",
                                 "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/email/confirm", "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/tickets/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tickets", "/api/v1/tickets/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tickets", "/api/v1/tickets/*/cancel")
                         .authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/operator/windows/*/status").authenticated()
