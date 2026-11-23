@@ -17,12 +17,15 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.account.model.AccountView;
+import com.ldpst.queueforge.account.model.ClientProfileRequest;
+import com.ldpst.queueforge.account.model.ClientProfileView;
 import com.ldpst.queueforge.account.model.EmailRequest;
 import com.ldpst.queueforge.account.model.LoginRequest;
 import com.ldpst.queueforge.account.model.RegisterRequest;
@@ -75,6 +78,17 @@ public class AccountController {
     @GetMapping("/me")
     public AccountView me(Authentication authentication) {
         return accounts.get(((AccountSession) authentication.getPrincipal()).id());
+    }
+
+    @GetMapping("/profile")
+    public ClientProfileView profile(Authentication authentication) {
+        return accounts.profile(((AccountSession) authentication.getPrincipal()).id());
+    }
+
+    @PutMapping("/profile")
+    public ClientProfileView updateProfile(@Valid @RequestBody ClientProfileRequest request,
+                                           Authentication authentication) {
+        return accounts.updateProfile(((AccountSession) authentication.getPrincipal()).id(), request);
     }
 
     @PostMapping("/email/confirmation/request")

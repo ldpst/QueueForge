@@ -13,6 +13,8 @@ public class AccountRepository {
                           String status, long authVersion, boolean emailVerified) { }
     public record Limit(int failedAttempts, java.time.Instant lockedUntil) { }
     public record Token(UUID userId, Instant expiresAt, Instant consumedAt, Instant createdAt) { }
+    public record ClientProfile(String displayName, String email, boolean emailVerified,
+                                String language, String timezone) { }
 
     private final JdbcTemplate jdbc;
 
@@ -91,6 +93,23 @@ public class AccountRepository {
 
     public void verifyEmail(UUID userId) {
         jdbc.update("update users set email_verified_at=now(), updated_at=now() where id=?", userId);
+    }
+
+    public ClientProfile clientProfile(UUID userId) {
+        return jdbc.query("""
+                select u.display_name,u.email,u.email_verified_at is not null,
+                       cp.preferred_language,cp.timezone
+                from users u join client_profiles cp on cp.user_id=u.id where u.id=?
+                """, rs -> rs.next() ? new ClientProfile(rs.getString(1), rs.getString(2),
+                rs.getBoolean(3), rs.getString(4), rs.getString(5)) : null, userId);
+    }
+
+    public void updateClientProfile(UUID userId, String name, String language, String timezone) {
+        jdbc.update("update users set display_name=?,updated_at=now() where id=?", name, userId);
+        jdbc.update("""
+                update client_profiles set full_name=?,preferred_language=?,timezone=?,updated_at=now()
+                where user_id=?
+                """, name, language, timezone, userId);
     }
 
     public void resetPassword(UUID userId, String passwordHash) {

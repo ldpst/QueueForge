@@ -58,7 +58,8 @@ public class SecurityConfig {
                                             UrlBasedCorsConfigurationSource corsSource) throws Exception {
         http.securityContext(context -> context.securityContextRepository(contexts))
                 .cors(cors -> cors.configurationSource(corsSource))
-                .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
+                .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository())
+                        .ignoringRequestMatchers("/api/v1/integrations/telegram/webhook"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/organizations",
                                 "/api/v1/organizations/*",
@@ -71,8 +72,16 @@ public class SecurityConfig {
                                 "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/email/confirm", "/api/v1/auth/password/forgot",
-                                "/api/v1/auth/password/reset").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                                "/api/v1/auth/password/reset",
+                                "/api/v1/integrations/telegram/webhook").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/profile").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/auth/profile").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/notifications/preferences",
+                                "/api/v1/notifications/telegram").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/notifications/preferences/*").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/notifications/preferences/*",
+                                "/api/v1/notifications/telegram").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/notifications/telegram/link").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/tickets", "/api/v1/tickets/*",
                                 "/api/v1/analytics/me",
                                 "/api/v1/admin/organizations/*/analytics").authenticated()

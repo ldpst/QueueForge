@@ -6,6 +6,8 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -15,6 +17,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -23,6 +27,8 @@ import org.slf4j.LoggerFactory;
 
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.account.model.AccountView;
+import com.ldpst.queueforge.account.model.ClientProfileRequest;
+import com.ldpst.queueforge.account.model.ClientProfileView;
 import com.ldpst.queueforge.account.model.LoginRequest;
 import com.ldpst.queueforge.account.model.RegisterRequest;
 import com.ldpst.queueforge.account.model.ResetPasswordRequest;
@@ -89,6 +95,33 @@ public class AccountService {
             throw new LoginFailure(false);
         }
         return view(account);
+    }
+
+    @Transactional(readOnly = true)
+    public ClientProfileView profile(UUID userId) {
+        var profile = repository.clientProfile(userId);
+        if (profile == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Client profile not found");
+        return new ClientProfileView(profile.displayName(), profile.email(), profile.emailVerified(),
+                profile.language(), profile.timezone());
+    }
+
+    @Transactional
+    public ClientProfileView updateProfile(UUID userId, ClientProfileRequest request) {
+        String name = request.displayName().trim();
+        String language = request.language().trim();
+        String timezone = request.timezone().trim();
+        if (name.isEmpty() || !language.matches("[a-z]{2,3}(-[A-Z]{2})?")) {
+            throw new IllegalArgumentException("Invalid display name or language");
+        }
+        try {
+            ZoneId.of(timezone);
+        } catch (DateTimeException invalid) {
+            throw new IllegalArgumentException("Invalid timezone", invalid);
+        }
+        if (repository.clientProfile(userId) == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Client profile not found");
+        repository.updateClientProfile(userId, name, language, timezone);
+        return profile(userId);
     }
 
     @Transactional(readOnly = true)
