@@ -18,6 +18,7 @@ import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.common.PageResult;
 import com.ldpst.queueforge.system.model.StatusRequest;
 import com.ldpst.queueforge.system.model.SystemOrganizationView;
+import com.ldpst.queueforge.system.model.SystemMetricsView;
 import com.ldpst.queueforge.system.model.SystemUserView;
 import com.ldpst.queueforge.system.service.SystemService;
 
@@ -34,6 +35,11 @@ public class SystemController {
                                             @RequestParam(defaultValue = "20") int size,
                                             Authentication authentication) {
         return service.users(actor(authentication), status, q, page, size);
+    }
+
+    @GetMapping("/api/v1/system/metrics")
+    public SystemMetricsView metrics(Authentication authentication) {
+        return service.metrics(actor(authentication));
     }
 
     @PutMapping("/api/v1/system/users/{id}/status")

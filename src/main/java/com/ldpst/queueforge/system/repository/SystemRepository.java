@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import com.ldpst.queueforge.system.model.SystemOrganizationView;
+import com.ldpst.queueforge.system.model.SystemMetricsView;
 import com.ldpst.queueforge.system.model.SystemUserView;
 
 @Repository
@@ -118,6 +119,22 @@ public class SystemRepository {
                 values (?,?,?,?,?,jsonb_build_object('status',cast(? as text)),
                         jsonb_build_object('status',cast(? as text)),now())
                 """, actor, organizationId, action, entityType, entityId, oldStatus, newStatus);
+    }
+
+    public SystemMetricsView metrics() {
+        return jdbc.queryForObject("""
+                select (select count(*) from outbox_events
+                        where status in ('NEW','FAILED') and available_at<=now() and retry_count<3),
+                       (select coalesce(extract(epoch from now()-min(created_at))::bigint,0)
+                        from outbox_events
+                        where status in ('NEW','FAILED') and available_at<=now() and retry_count<3),
+                       (select count(*) from notifications where status='PENDING'),
+                       (select count(*) from notifications where status='FAILED'),
+                       (select count(*) from notification_attempts
+                        where outcome in ('RETRY','FAILED') and finished_at>=now()-interval '1 hour'),
+                       (select count(*) from tickets where status='WAITING')
+                """, (rs, row) -> new SystemMetricsView(rs.getLong(1), rs.getLong(2),
+                rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)));
     }
 
     private SystemUserView user(ResultSet rs) throws SQLException {

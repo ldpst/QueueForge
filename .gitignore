@@ -3,6 +3,8 @@
 /.gradle/
 /build/
 /bin/
+__pycache__/
+*.py[cod]
 
 # Локальная конфигурация
 .env

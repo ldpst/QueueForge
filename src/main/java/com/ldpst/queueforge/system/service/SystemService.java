@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ldpst.queueforge.common.PageBounds;
 import com.ldpst.queueforge.common.PageResult;
 import com.ldpst.queueforge.system.model.SystemOrganizationView;
+import com.ldpst.queueforge.system.model.SystemMetricsView;
 import com.ldpst.queueforge.system.model.SystemUserView;
 import com.ldpst.queueforge.system.repository.SystemRepository;
 
@@ -84,6 +85,12 @@ public class SystemService {
 
     public void requireSystem(UUID actor) {
         if (!repository.systemAdministrator(actor)) throw new Problem(ProblemKind.FORBIDDEN);
+    }
+
+    @Transactional(readOnly = true)
+    public SystemMetricsView metrics(UUID actor) {
+        requireSystem(actor);
+        return repository.metrics();
     }
 
     private void userStatus(String status) {

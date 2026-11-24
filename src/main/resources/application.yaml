@@ -20,6 +20,11 @@ management:
       exposure:
         include: health,info
 
+logging:
+  structured:
+    format:
+      console: ecs
+
 server:
   port: ${PORT:8080}
   servlet:

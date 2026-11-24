@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
@@ -119,6 +120,37 @@ class SystemAdministrationIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andReturn().getResponse().getContentAsString();
         assertThat(response).contains("EMAIL", "ACTIVE").doesNotContain("sensitive", "private@example.test");
+    }
+
+    @Test
+    void operationalMetricsAndRequestIdsAreProtected() throws Exception {
+        mvc.perform(get("/actuator/health").header("X-Request-ID", "p10-check"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Request-ID", "p10-check"));
+        mvc.perform(get("/api/v1/system/metrics")).andExpect(status().isUnauthorized());
+        var account = account();
+        account.get("/api/v1/system/metrics").andExpect(status().isForbidden());
+        grantSystem(account.id);
+        account.get("/api/v1/system/metrics").andExpect(status().isOk())
+                .andExpect(jsonPath("$.readyOutbox").isNumber())
+                .andExpect(jsonPath("$.oldestReadyOutboxSeconds").isNumber())
+                .andExpect(jsonPath("$.waitingTickets").isNumber());
+        mvc.perform(get("/actuator/health").header("X-Request-ID", "x".repeat(65)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Request-ID", org.hamcrest.Matchers.matchesPattern(
+                        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")));
+    }
+
+    @Test
+    void openApiDocumentsCurrentRoutesAndCookieAuthentication() throws Exception {
+        String document = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<java.util.Map<String, Object>>read(document, "$.paths")).hasSizeGreaterThanOrEqualTo(58);
+        assertThat(JsonPath.<java.util.Map<String, Object>>read(document,
+                "$.paths['/api/v1/tickets'].post")).isNotNull();
+        assertThat(JsonPath.<java.util.Map<String, Object>>read(document,
+                "$.paths['/api/v1/system/metrics'].get")).isNotNull();
+        assertThat(JsonPath.<String>read(document, "$.components.securitySchemes.sessionCookie.name"))
+                .isEqualTo("JSESSIONID");
     }
 
     private void grantSystem(UUID id) {

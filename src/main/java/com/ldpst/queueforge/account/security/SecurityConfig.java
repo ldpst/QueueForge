@@ -61,7 +61,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository())
                         .ignoringRequestMatchers("/api/v1/integrations/telegram/webhook"))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/organizations",
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/v3/api-docs",
+                                "/v3/api-docs.yaml", "/api/v1/organizations",
                                 "/api/v1/organizations/*",
                                 "/api/v1/organizations/*/branches",
                                 "/api/v1/organizations/*/branches/*",
@@ -77,6 +78,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/profile").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/system/users",
                                 "/api/v1/system/organizations", "/api/v1/system/audit",
+                                "/api/v1/system/metrics",
                                 "/api/v1/admin/organizations/*/audit").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/system/users/*/status",
                                 "/api/v1/system/organizations/*/status").authenticated()
