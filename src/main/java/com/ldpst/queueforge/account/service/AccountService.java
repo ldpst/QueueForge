@@ -118,9 +118,14 @@ public class AccountService {
         } catch (DateTimeException invalid) {
             throw new IllegalArgumentException("Invalid timezone", invalid);
         }
-        if (repository.clientProfile(userId) == null)
+        var previous = repository.clientProfile(userId);
+        if (previous == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Client profile not found");
-        repository.updateClientProfile(userId, name, language, timezone);
+        if (!previous.displayName().equals(name) || !previous.language().equals(language)
+                || !previous.timezone().equals(timezone)) {
+            repository.updateClientProfile(userId, name, language, timezone);
+            repository.auditProfile(userId, previous.language(), previous.timezone(), language, timezone);
+        }
         return profile(userId);
     }
 

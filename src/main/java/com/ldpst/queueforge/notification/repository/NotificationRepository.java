@@ -80,4 +80,31 @@ public class NotificationRepository {
     public void unlink(UUID profileId) {
         jdbc.update("delete from telegram_bindings where client_profile_id=?", profileId);
     }
+
+    public void auditPreference(UUID userId, UUID organizationId, String action, String channel,
+                                Preference before, Preference after) {
+        jdbc.update("""
+                insert into audit_logs(actor_id,organization_id,action,entity_type,entity_id,
+                                       payload,old_data,new_data,created_at)
+                values (?,?,?,'NOTIFICATION_PREFERENCE',?,
+                    jsonb_build_object('channel',cast(? as text)),
+                    case when cast(? as boolean) is null then null else
+                        jsonb_build_object('enabled',cast(? as boolean),
+                            'events',to_jsonb(string_to_array(cast(? as text),','))) end,
+                    case when cast(? as boolean) is null then null else
+                        jsonb_build_object('enabled',cast(? as boolean),
+                            'events',to_jsonb(string_to_array(cast(? as text),','))) end,now())
+                """, userId, organizationId, action, userId, channel,
+                before == null ? null : before.enabled(), before == null ? null : before.enabled(),
+                before == null ? null : String.join(",", before.events()),
+                after == null ? null : after.enabled(), after == null ? null : after.enabled(),
+                after == null ? null : String.join(",", after.events()));
+    }
+
+    public void auditBinding(UUID userId, String action) {
+        jdbc.update("""
+                insert into audit_logs(actor_id,action,entity_type,entity_id,created_at)
+                values (?,?,'TELEGRAM_BINDING',?,now())
+                """, userId, action, userId);
+    }
 }

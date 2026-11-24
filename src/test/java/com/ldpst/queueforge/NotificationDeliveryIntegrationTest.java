@@ -204,12 +204,13 @@ class NotificationDeliveryIntegrationTest {
     @Test
     void fourthTicketGetsOneAdvanceOnlyAfterFirstCall() {
         var fixture = fixture(true, false);
+        Instant issuedAt = Instant.now().minusSeconds(10);
         for (int i=0;i<3;i++) {
-            issue(fixture);
+            issue(fixture, issuedAt.plusSeconds(i));
             if (i<2) fixture = anotherClient(fixture);
         }
         var fourth = anotherClient(fixture);
-        UUID fourthTicket = issue(fourth);
+        UUID fourthTicket = issue(fourth, issuedAt.plusSeconds(3));
         drainOutbox();
         assertThat(jdbc.queryForObject("select count(*) from outbox_events where aggregate_id=? and event_type='QUEUE_ADVANCED'", Integer.class, fourthTicket))
                 .isZero();
@@ -323,8 +324,12 @@ class NotificationDeliveryIntegrationTest {
     }
 
     private UUID issue(Fixture fixture) {
+        return issue(fixture, Instant.now());
+    }
+
+    private UUID issue(Fixture fixture, Instant at) {
         return transactions.execute(status -> commands.issueTicket(fixture.branch(), fixture.service(),
-                0, fixture.profile(), Instant.now()).id());
+                0, fixture.profile(), at).id());
     }
 
     private Fixture anotherClient(Fixture base) {

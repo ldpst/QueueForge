@@ -75,6 +75,11 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/reset",
                                 "/api/v1/integrations/telegram/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/auth/profile").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/system/users",
+                                "/api/v1/system/organizations", "/api/v1/system/audit",
+                                "/api/v1/admin/organizations/*/audit").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/system/users/*/status",
+                                "/api/v1/system/organizations/*/status").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/auth/profile").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/notifications/preferences",
                                 "/api/v1/notifications/telegram").authenticated()

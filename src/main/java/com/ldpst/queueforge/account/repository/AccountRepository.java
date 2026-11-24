@@ -112,6 +112,16 @@ public class AccountRepository {
                 """, name, language, timezone, userId);
     }
 
+    public void auditProfile(UUID userId, String oldLanguage, String oldTimezone,
+                             String language, String timezone) {
+        jdbc.update("""
+                insert into audit_logs(actor_id,action,entity_type,entity_id,old_data,new_data,created_at)
+                values (?,'CLIENT_PROFILE_UPDATED','USER',?,
+                    jsonb_build_object('language',cast(? as text),'timezone',cast(? as text)),
+                    jsonb_build_object('language',cast(? as text),'timezone',cast(? as text)),now())
+                """, userId, userId, oldLanguage, oldTimezone, language, timezone);
+    }
+
     public void resetPassword(UUID userId, String passwordHash) {
         jdbc.update("""
                 update users set password_hash=?, auth_version=auth_version+1, updated_at=now()

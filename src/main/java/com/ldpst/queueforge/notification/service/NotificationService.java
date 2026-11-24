@@ -73,8 +73,13 @@ public class NotificationService {
         }
         checkOrganization(request.organizationId());
         var profileId = profile(userId, true);
+        var before = repository.preference(profileId, request.organizationId(), channel);
         repository.savePreference(profileId, request.organizationId(), channel,
                 request.enabled(), request.events());
+        var after = repository.preference(profileId, request.organizationId(), channel);
+        if (!java.util.Objects.equals(before, after))
+            repository.auditPreference(userId, request.organizationId(), "NOTIFICATION_PREFERENCE_SAVED",
+                    channel, before, after);
         return view(userId, profileId, request.organizationId(), channel);
     }
 
@@ -82,7 +87,12 @@ public class NotificationService {
     public void delete(UUID userId, String channel, UUID organizationId) {
         channel(channel);
         checkOrganization(organizationId);
-        repository.deletePreference(profile(userId, true), organizationId, channel);
+        var profileId = profile(userId, true);
+        var before = repository.preference(profileId, organizationId, channel);
+        repository.deletePreference(profileId, organizationId, channel);
+        if (before != null)
+            repository.auditPreference(userId, organizationId, "NOTIFICATION_PREFERENCE_DELETED",
+                    channel, before, null);
     }
 
     @Transactional(readOnly = true)
@@ -114,7 +124,10 @@ public class NotificationService {
     @Transactional
     public void unlink(UUID userId) {
         accounts.lockAccount(userId);
-        repository.unlink(profile(userId, true));
+        var profileId = profile(userId, true);
+        boolean linked = repository.binding(profileId) != null;
+        repository.unlink(profileId);
+        if (linked) repository.auditBinding(userId, "TELEGRAM_UNLINKED");
         accounts.consumeTokens(userId, LINK_TELEGRAM);
     }
 
@@ -147,6 +160,7 @@ public class NotificationService {
         String username = from.get("username") instanceof String value ? value : "";
         if (username.length() > 64) username = username.substring(0, 64);
         if (!repository.bind(profileId, chatId, username.isBlank() ? null : username)) return null;
+        repository.auditBinding(token.userId(), "TELEGRAM_LINKED");
         accounts.consumeTokens(token.userId(), LINK_TELEGRAM);
         return new WebhookReply(chatId, "Telegram привязан к QueueForge.");
     }
