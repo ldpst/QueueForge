@@ -148,6 +148,23 @@ class AccountAccessIntegrationTest {
                 """, String.class, email)).containsExactly("CLIENT");
     }
 
+    @Test
+    void profileValidationIdentifiesSemanticFieldErrors() throws Exception {
+        var browser = browser();
+        String email = uniqueEmail();
+        browser.post("/api/v1/auth/register", registration(email, PASSWORD)).andExpect(status().isCreated());
+        browser.post("/api/v1/auth/login", login(email, PASSWORD)).andExpect(status().isOk());
+
+        browser.put("/api/v1/auth/profile", """
+                {"displayName":"Client","language":"ru","timezone":"Mars/Olympus"}
+                """).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.timezone").value("Invalid timezone"));
+        browser.put("/api/v1/auth/profile", """
+                {"displayName":"Client","language":"invalid-language","timezone":"UTC"}
+                """).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.language").value("Invalid language"));
+    }
+
     private Browser browser() throws Exception {
         var response = mvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk()).andReturn();
@@ -182,6 +199,12 @@ class AccountAccessIntegrationTest {
 
         private org.springframework.test.web.servlet.ResultActions post(String path, String body) throws Exception {
             return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .session(session).header("X-CSRF-TOKEN", token)
+                    .contentType(MediaType.APPLICATION_JSON).content(body));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions put(String path, String body) throws Exception {
+            return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
                     .session(session).header("X-CSRF-TOKEN", token)
                     .contentType(MediaType.APPLICATION_JSON).content(body));
         }

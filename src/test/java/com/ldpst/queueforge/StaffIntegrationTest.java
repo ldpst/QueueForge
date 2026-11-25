@@ -82,6 +82,7 @@ class StaffIntegrationTest {
         verify(employeeId);
         String accepted = employee.post("/api/v1/staff/invitations/accept", tokenBody(token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("OPERATOR"))
+                .andExpect(jsonPath("$.email").value(employeeEmail))
                 .andExpect(jsonPath("$.branchId").value(branch.toString()))
                 .andReturn().getResponse().getContentAsString();
         UUID membershipId = UUID.fromString(JsonPath.read(accepted, "$.id"));
@@ -96,6 +97,8 @@ class StaffIntegrationTest {
         owner.post(operatorPath, "{\"membershipId\":\"" + membershipId + "\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.userId").value(employeeId.toString()));
         owner.get(operatorPath).andExpect(jsonPath("$.membershipId").value(membershipId.toString()));
+        owner.get("/api/v1/admin/organizations/" + org + "/memberships")
+                .andExpect(jsonPath("$.items[0].email").value(employeeEmail));
         owner.post("/api/v1/admin/organizations/" + org + "/memberships/" + membershipId + "/revoke", "{}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
         owner.get(operatorPath).andExpect(status().isNotFound());

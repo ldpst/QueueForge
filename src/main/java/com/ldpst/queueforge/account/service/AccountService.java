@@ -30,6 +30,7 @@ import com.ldpst.queueforge.account.model.AccountView;
 import com.ldpst.queueforge.account.model.ClientProfileRequest;
 import com.ldpst.queueforge.account.model.ClientProfileView;
 import com.ldpst.queueforge.account.model.LoginRequest;
+import com.ldpst.queueforge.account.model.ProfileFieldError;
 import com.ldpst.queueforge.account.model.RegisterRequest;
 import com.ldpst.queueforge.account.model.ResetPasswordRequest;
 import com.ldpst.queueforge.account.repository.AccountRepository;
@@ -110,13 +111,13 @@ public class AccountService {
         String name = request.displayName().trim();
         String language = request.language().trim();
         String timezone = request.timezone().trim();
-        if (name.isEmpty() || !language.matches("[a-z]{2,3}(-[A-Z]{2})?")) {
-            throw new IllegalArgumentException("Invalid display name or language");
-        }
+        if (name.isEmpty()) throw new ProfileFieldError("displayName", "Invalid display name");
+        if (!language.matches("[a-z]{2,3}(-[A-Z]{2})?"))
+            throw new ProfileFieldError("language", "Invalid language");
         try {
             ZoneId.of(timezone);
         } catch (DateTimeException invalid) {
-            throw new IllegalArgumentException("Invalid timezone", invalid);
+            throw new ProfileFieldError("timezone", "Invalid timezone");
         }
         var previous = repository.clientProfile(userId);
         if (previous == null)

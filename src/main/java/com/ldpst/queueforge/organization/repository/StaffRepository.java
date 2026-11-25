@@ -181,8 +181,9 @@ public class StaffRepository {
     public List<StaffMembershipView> memberships(UUID organizationId, int limit, int offset) {
         return jdbc.query("""
                 select m.id,m.user_id,m.organization_id,m.branch_id,r.code as role,m.status,
-                       m.valid_from,m.valid_to
+                       m.valid_from,m.valid_to,u.email,u.display_name
                 from organization_memberships m left join roles r on r.id=m.role_id
+                join users u on u.id=m.user_id
                 where m.organization_id=? order by m.created_at desc,m.id desc limit ? offset ?
                 """, (rs, row) -> membership(rs), organizationId, limit, offset);
     }
@@ -190,8 +191,9 @@ public class StaffRepository {
     public StaffMembershipView membership(UUID organizationId, UUID membershipId, boolean lock) {
         String sql = """
                 select m.id,m.user_id,m.organization_id,m.branch_id,r.code as role,m.status,
-                       m.valid_from,m.valid_to
+                       m.valid_from,m.valid_to,u.email,u.display_name
                 from organization_memberships m left join roles r on r.id=m.role_id
+                join users u on u.id=m.user_id
                 where m.organization_id=? and m.id=?
                 """ + (lock ? " for update of m" : "");
         return jdbc.query(sql, rs -> rs.next() ? membership(rs) : null, organizationId, membershipId);
@@ -255,7 +257,7 @@ public class StaffRepository {
         return new StaffMembershipView(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
                 rs.getObject("organization_id", UUID.class), rs.getObject("branch_id", UUID.class),
                 rs.getString("role"), rs.getString("status"), rs.getTimestamp("valid_from").toInstant(),
-                instant(rs, "valid_to"));
+                instant(rs, "valid_to"), rs.getString("email"), rs.getString("display_name"));
     }
 
     private WindowOperatorView assignment(ResultSet rs) throws SQLException {

@@ -29,6 +29,13 @@ class SecurityContractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void missingLandingPageDoesNotExposeProtectedApiPaths() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/system/metrics")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/not-a-route")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void allowedPreflightAndCredentialRequestKeepCsrfProtection() throws Exception {
         mvc.perform(options("/api/v1/auth/register")
                 .header("Origin", ORIGIN)

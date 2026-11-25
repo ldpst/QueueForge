@@ -28,6 +28,7 @@ import com.ldpst.queueforge.account.model.ClientProfileRequest;
 import com.ldpst.queueforge.account.model.ClientProfileView;
 import com.ldpst.queueforge.account.model.EmailRequest;
 import com.ldpst.queueforge.account.model.LoginRequest;
+import com.ldpst.queueforge.account.model.ProfileFieldError;
 import com.ldpst.queueforge.account.model.RegisterRequest;
 import com.ldpst.queueforge.account.model.ResetPasswordRequest;
 import com.ldpst.queueforge.account.model.TokenRequest;
@@ -129,6 +130,13 @@ public class AccountController {
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail invalidInput(IllegalArgumentException error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());
+    }
+
+    @ExceptionHandler(ProfileFieldError.class)
+    public ProblemDetail invalidProfileField(ProfileFieldError error) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid profile field");
+        problem.setProperty("fieldErrors", Map.of(error.field(), error.getMessage()));
+        return problem;
     }
 
     @ExceptionHandler(InvalidToken.class)
