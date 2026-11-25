@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
@@ -24,6 +25,7 @@ import com.ldpst.queueforge.organization.model.CreateOrganizationRequest;
 import com.ldpst.queueforge.organization.model.OrganizationView;
 import com.ldpst.queueforge.organization.model.UpdateOrganizationRequest;
 import com.ldpst.queueforge.organization.service.OrganizationService;
+import com.ldpst.queueforge.common.PageResult;
 
 @RestController
 @RequestMapping("/api/v1/admin/organizations")
@@ -40,6 +42,14 @@ public class OrganizationAdminController {
         UUID userId = ((AccountSession) authentication.getPrincipal()).id();
         var created = organizations.create(userId, request);
         return ResponseEntity.created(URI.create("/api/v1/admin/organizations/" + created.id())).body(created);
+    }
+
+    @GetMapping
+    public PageResult<OrganizationView> list(@RequestParam(defaultValue = "0") int page,
+                                             @RequestParam(defaultValue = "20") int size,
+                                             Authentication authentication) {
+        UUID userId = ((AccountSession) authentication.getPrincipal()).id();
+        return organizations.list(userId, page, size);
     }
 
     @GetMapping("/{id}")
@@ -69,5 +79,10 @@ public class OrganizationAdminController {
             case NOT_FOUND -> ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
                     "Organization not found");
         };
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ProblemDetail invalidPage() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid page or size");
     }
 }

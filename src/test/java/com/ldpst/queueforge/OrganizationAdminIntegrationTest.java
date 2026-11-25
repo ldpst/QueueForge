@@ -30,6 +30,44 @@ class OrganizationAdminIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void administratorListsOnlyCurrentOrganizationsWithStablePages() throws Exception {
+        mvc.perform(get("/api/v1/admin/organizations")).andExpect(status().isUnauthorized());
+        var owner = browser();
+        var outsider = browser();
+        UUID ownerId = registerAndLogin(owner, email());
+        UUID outsiderId = registerAndLogin(outsider, email());
+        verifyUser(ownerId);
+        verifyUser(outsiderId);
+        String marker = UUID.randomUUID().toString();
+        UUID first = create(owner, "A " + marker);
+        UUID second = create(owner, "Z " + marker);
+        create(outsider, "Other " + marker);
+        owner.get("/api/v1/admin/organizations?size=1")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(first.toString()))
+                .andExpect(jsonPath("$.items[0].ready").value(false));
+        owner.get("/api/v1/admin/organizations?page=1&size=1")
+                .andExpect(jsonPath("$.items[0].id").value(second.toString()));
+        outsider.get("/api/v1/admin/organizations")
+                .andExpect(jsonPath("$.total").value(1));
+        owner.get("/api/v1/admin/organizations?size=0").andExpect(status().isBadRequest());
+        jdbc.update("update organizations set status='DISABLED' where id=?", second);
+        owner.get("/api/v1/admin/organizations?page=1&size=1")
+                .andExpect(jsonPath("$.items[0].status").value("DISABLED"));
+        jdbc.update("update organization_memberships set status='SUSPENDED' where user_id=? and organization_id=?",
+                ownerId, first);
+        owner.get("/api/v1/admin/organizations").andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(second.toString()));
+        jdbc.update("""
+                update organization_memberships
+                set valid_from=now()-interval '2 days',valid_to=now()-interval '1 day'
+                where user_id=? and organization_id=?
+                """,
+                ownerId, second);
+        owner.get("/api/v1/admin/organizations").andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void onlyVerifiedClientCreatesOrganizationMembershipAndAuditAtomically() throws Exception {
         mvc.perform(get("/api/v1/admin/organizations/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized());

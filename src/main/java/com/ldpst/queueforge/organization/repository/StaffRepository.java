@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import com.ldpst.queueforge.organization.model.StaffInvitationView;
 import com.ldpst.queueforge.organization.model.StaffMembershipView;
 import com.ldpst.queueforge.organization.model.WindowOperatorView;
+import com.ldpst.queueforge.organization.model.AssignedWindowView;
 
 @Repository
 public class StaffRepository {
@@ -39,6 +40,61 @@ public class StaffRepository {
                 select ?,?,?,r.id,?,now()+interval '7 days',? from roles r where r.code=?
                 returning id
                 """, UUID.class, organizationId, branchId, email, hash, actor, role);
+    }
+
+    public long countAssignedWindows(UUID actor) {
+        return jdbc.queryForObject("""
+                select count(*) from operator_window_assignments a
+                join organization_memberships m on m.id=a.membership_id
+                join roles r on r.id=m.role_id and r.code='OPERATOR'
+                join users u on u.id=m.user_id and u.status='ACTIVE'
+                join organizations o on o.id=m.organization_id and o.status='ACTIVE'
+                join branches b on b.id=a.branch_id and b.status='ACTIVE'
+                join operator_windows w on w.id=a.operator_window_id and w.branch_id=b.id
+                where m.user_id=? and m.branch_id=b.id and a.revoked_at is null
+                  and m.status='ACTIVE' and m.valid_from<=now()
+                  and (m.valid_to is null or m.valid_to>now())
+                """, Long.class, actor);
+    }
+
+    public List<AssignedWindowView> assignedWindows(UUID actor, int limit, int offset) {
+        return jdbc.query("""
+                select w.id,w.number,w.name,w.status,o.id as organization_id,
+                       o.name as organization_name,b.id as branch_id,b.name as branch_name,
+                       b.timezone as branch_timezone,
+                       coalesce((select array_agg(s.id order by lower(s.name),s.id)
+                                 from operator_window_services ws
+                                 join queue_services s on s.id=ws.service_id
+                                 where ws.operator_window_id=w.id and s.branch_id=b.id
+                                   and s.is_active), '{}'::uuid[]) as service_ids,
+                       current_ticket.id as current_ticket_id,
+                       current_ticket.ticket_number as current_ticket_number,
+                       current_ticket.status as current_ticket_status
+                from operator_window_assignments a
+                join organization_memberships m on m.id=a.membership_id
+                join roles r on r.id=m.role_id and r.code='OPERATOR'
+                join users u on u.id=m.user_id and u.status='ACTIVE'
+                join organizations o on o.id=m.organization_id and o.status='ACTIVE'
+                join branches b on b.id=a.branch_id and b.status='ACTIVE'
+                join operator_windows w on w.id=a.operator_window_id and w.branch_id=b.id
+                left join lateral (
+                    select t.id,t.ticket_number,t.status from tickets t
+                    where t.operator_window_id=w.id and t.status in ('CALLED','IN_SERVICE')
+                    order by t.called_at desc,t.id desc limit 1
+                ) current_ticket on true
+                where m.user_id=? and m.branch_id=b.id and a.revoked_at is null
+                  and m.status='ACTIVE' and m.valid_from<=now()
+                  and (m.valid_to is null or m.valid_to>now())
+                order by lower(o.name),o.id,lower(b.name),b.id,w.number,w.id
+                limit ? offset ?
+                """, (rs, row) -> new AssignedWindowView(
+                rs.getObject("id", UUID.class), rs.getInt("number"), rs.getString("name"),
+                rs.getString("status"), rs.getObject("organization_id", UUID.class),
+                rs.getString("organization_name"), rs.getObject("branch_id", UUID.class),
+                rs.getString("branch_name"), rs.getString("branch_timezone"),
+                List.of((UUID[]) rs.getArray("service_ids").getArray()),
+                rs.getObject("current_ticket_id", UUID.class), rs.getString("current_ticket_number"),
+                rs.getString("current_ticket_status")), actor, limit, offset);
     }
 
     public long countInvitations(UUID organizationId) {

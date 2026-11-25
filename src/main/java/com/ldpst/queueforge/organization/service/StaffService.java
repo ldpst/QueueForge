@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +28,7 @@ import com.ldpst.queueforge.organization.model.StaffInvitationRequest;
 import com.ldpst.queueforge.organization.model.StaffInvitationView;
 import com.ldpst.queueforge.organization.model.StaffMembershipView;
 import com.ldpst.queueforge.organization.model.WindowOperatorView;
+import com.ldpst.queueforge.organization.model.AssignedWindowView;
 import com.ldpst.queueforge.organization.repository.ConfigurationRepository;
 import com.ldpst.queueforge.organization.repository.OrganizationRepository;
 import com.ldpst.queueforge.organization.repository.StaffRepository;
@@ -68,6 +70,13 @@ public class StaffService {
         this.configuration = configuration;
         this.accounts = accounts;
         this.mailer = mailer;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<AssignedWindowView> assignedWindows(UUID actor, int page, int size) {
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(staff.assignedWindows(actor, bounds.size(), bounds.offset()),
+                page, size, staff.countAssignedWindows(actor));
     }
 
     @Transactional

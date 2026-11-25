@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import com.ldpst.queueforge.catalog.model.OrganizationPage;
 import com.ldpst.queueforge.catalog.model.OrganizationSummary;
@@ -13,6 +14,7 @@ import com.ldpst.queueforge.catalog.model.QueueSnapshot;
 import com.ldpst.queueforge.catalog.repository.OrganizationCatalogRepository;
 import com.ldpst.queueforge.common.PageBounds;
 import com.ldpst.queueforge.common.PageResult;
+import com.ldpst.queueforge.common.WaitEstimate;
 
 @Service
 public class OrganizationCatalogService {
@@ -74,11 +76,16 @@ public class OrganizationCatalogService {
         return service;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public QueueSnapshot queue(UUID organizationId, UUID branchId, UUID serviceId) {
         var queue = repository.queue(organizationId, branchId, serviceId);
         if (queue == null) throw new NotFound();
-        return queue;
+        var capacity = repository.queueCapacity(branchId, serviceId);
+        var wait = WaitEstimate.forPosition(queue.waiting() + 1, capacity.openWindows(),
+                capacity.freeWindows(), capacity.durationMinutes());
+        return new QueueSnapshot(queue.branchId(), queue.serviceId(), queue.businessDate(),
+                queue.waiting(), queue.called(), queue.inService(), queue.lastCalledTicketNumber(),
+                queue.asOf(), wait.minutes(), wait.unavailableReason());
     }
 
     private String search(String query) {

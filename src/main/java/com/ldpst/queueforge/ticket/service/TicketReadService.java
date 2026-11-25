@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ldpst.queueforge.common.PageBounds;
 import com.ldpst.queueforge.common.PageResult;
+import com.ldpst.queueforge.common.WaitEstimate;
 import com.ldpst.queueforge.ticket.model.BranchBoard;
 import com.ldpst.queueforge.ticket.model.TicketDetails;
 import com.ldpst.queueforge.ticket.model.TicketListItem;
@@ -34,12 +35,9 @@ public class TicketReadService {
             return ticket.withEstimate(null, null, "OUTSIDE_BUSINESS_DAY");
         }
         if (!estimate.queueActive()) return ticket.withEstimate(estimate.position(), null, "QUEUE_INACTIVE");
-        if (estimate.openWindows() == 0) return ticket.withEstimate(estimate.position(), null, "NO_OPEN_WINDOW");
-        if (estimate.durationMinutes() == null) return ticket.withEstimate(estimate.position(), null, "NO_DURATION_DATA");
-        long remaining = Math.max(0, estimate.position() - estimate.freeWindows());
-        long minutes = (remaining * estimate.durationMinutes() + estimate.openWindows() - 1)
-                / estimate.openWindows();
-        return ticket.withEstimate(estimate.position(), minutes, null);
+        var wait = WaitEstimate.forPosition(estimate.position(), estimate.openWindows(),
+                estimate.freeWindows(), estimate.durationMinutes());
+        return ticket.withEstimate(estimate.position(), wait.minutes(), wait.unavailableReason());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

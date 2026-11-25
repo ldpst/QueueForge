@@ -38,6 +38,15 @@ class SecurityContractIntegrationTest {
                 .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN))
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
 
+        mvc.perform(options("/api/v1/tickets")
+                .header("Origin", ORIGIN)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type,x-csrf-token,idempotency-key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN))
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        org.hamcrest.Matchers.containsStringIgnoringCase("Idempotency-Key")));
+
         var csrfResponse = mvc.perform(get("/api/v1/auth/csrf").header("Origin", ORIGIN))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN))

@@ -14,6 +14,8 @@ import com.ldpst.queueforge.catalog.model.QueueSnapshot;
 
 @Repository
 public class OrganizationCatalogRepository {
+    public record QueueCapacity(long openWindows, long freeWindows, Integer durationMinutes) { }
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public OrganizationCatalogRepository(NamedParameterJdbcTemplate jdbc) {
@@ -138,7 +140,32 @@ public class OrganizationCatalogRepository {
                 rs.getObject("branch_id", UUID.class), rs.getObject("service_id", UUID.class),
                 rs.getDate("business_date").toLocalDate(), rs.getLong("waiting"),
                 rs.getLong("called"), rs.getLong("in_service"),
-                rs.getString("last_called_ticket_number"), rs.getTimestamp("as_of").toInstant()) : null);
+                rs.getString("last_called_ticket_number"), rs.getTimestamp("as_of").toInstant(),
+                null, null) : null);
+    }
+
+    public QueueCapacity queueCapacity(UUID branchId, UUID serviceId) {
+        var params = new MapSqlParameterSource("branchId", branchId).addValue("serviceId", serviceId);
+        return jdbc.query("""
+                select capacity.open_windows,capacity.free_windows,
+                       coalesce(s.avg_service_time_minutes,
+                           (select ceil(avg(greatest(60,extract(epoch from
+                               (h.completed_at-h.service_started_at)))/60))::integer
+                            from tickets h where h.service_id=s.id and h.status='COMPLETED'
+                              and h.service_started_at is not null)) as duration_minutes
+                from queue_services s
+                cross join lateral (
+                    select count(*) filter (where w.status='OPEN') as open_windows,
+                           count(*) filter (where w.status='OPEN' and not exists (
+                               select 1 from tickets busy where busy.operator_window_id=w.id
+                                 and busy.status in ('CALLED','IN_SERVICE'))) as free_windows
+                    from operator_windows w
+                    join operator_window_services ws on ws.operator_window_id=w.id
+                    where w.branch_id=s.branch_id and ws.service_id=s.id
+                ) capacity
+                where s.id=:serviceId and s.branch_id=:branchId
+                """, params, rs -> rs.next() ? new QueueCapacity(rs.getLong("open_windows"),
+                rs.getLong("free_windows"), rs.getObject("duration_minutes", Integer.class)) : null);
     }
 
     private BranchSummary branch(java.sql.ResultSet rs) throws java.sql.SQLException {

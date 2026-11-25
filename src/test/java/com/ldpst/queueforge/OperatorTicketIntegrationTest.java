@@ -45,6 +45,47 @@ class OperatorTicketIntegrationTest {
     @Autowired TransactionTemplate transactions;
 
     @Test
+    void assignedWindowListRestoresActiveTicketAndHidesRevokedScope() throws Exception {
+        mvc.perform(get("/api/v1/operator/windows")).andExpect(status().isUnauthorized());
+        var queue = queue("Europe/Moscow");
+        var otherQueue = queue("UTC");
+        var operator = account();
+        var outsider = account();
+        var client = account();
+        assign(queue, operator.id());
+        assign(otherQueue, outsider.id());
+        operator.get("/api/v1/operator/windows?size=1")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(queue.window().toString()))
+                .andExpect(jsonPath("$.items[0].organizationId").value(queue.organization().toString()))
+                .andExpect(jsonPath("$.items[0].branchTimezone").value("Europe/Moscow"))
+                .andExpect(jsonPath("$.items[0].serviceIds[0]").value(queue.service().toString()));
+        outsider.get("/api/v1/operator/windows")
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(otherQueue.window().toString()));
+        operator.get("/api/v1/operator/windows?size=101").andExpect(status().isBadRequest());
+        jdbc.update("update queue_services set is_active=false where id=?", queue.service());
+        operator.get("/api/v1/operator/windows")
+                .andExpect(jsonPath("$.items[0].serviceIds.length()").value(0));
+        jdbc.update("update queue_services set is_active=true where id=?", queue.service());
+        operator.put("/api/v1/operator/windows/" + queue.window() + "/status", "{\"status\":\"OPEN\"}")
+                .andExpect(status().isOk());
+        UUID ticket = clients.issue(client.id(), new TicketIssueRequest(queue.branch(), queue.service()),
+                "operator-discovery-" + UUID.randomUUID()).id();
+        operator.post("/api/v1/operator/windows/" + queue.window() + "/call", "{}")
+                .andExpect(status().isOk());
+        operator.get("/api/v1/operator/windows")
+                .andExpect(jsonPath("$.items[0].currentTicketId").value(ticket.toString()))
+                .andExpect(jsonPath("$.items[0].currentTicketStatus").value("CALLED"));
+        jdbc.update("update branches set status='DISABLED' where id=?", queue.branch());
+        operator.get("/api/v1/operator/windows").andExpect(jsonPath("$.total").value(0));
+        jdbc.update("update branches set status='ACTIVE' where id=?", queue.branch());
+        jdbc.update("update operator_window_assignments set revoked_at=now() where operator_window_id=?",
+                queue.window());
+        operator.get("/api/v1/operator/windows").andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void assignedOperatorRunsFullWindowAndTicketCycle() throws Exception {
         var queue = queue("Europe/Moscow");
         var operator = account();
@@ -315,6 +356,9 @@ class OperatorTicketIntegrationTest {
     private record Queue(UUID organization, UUID branch, UUID service, UUID window) { }
 
     private record Account(UUID id, Browser browser) {
+        org.springframework.test.web.servlet.ResultActions get(String path) throws Exception {
+            return browser.get(path);
+        }
         org.springframework.test.web.servlet.ResultActions post(String path, String body) throws Exception {
             return browser.post(path, body);
         }
@@ -336,6 +380,11 @@ class OperatorTicketIntegrationTest {
             return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
                     .session(session).header("X-CSRF-TOKEN", token)
                     .contentType(MediaType.APPLICATION_JSON).content(body));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions get(String path) throws Exception {
+            return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+                    .session(session));
         }
 
         private org.springframework.test.web.servlet.ResultActions put(String path, String body) throws Exception {

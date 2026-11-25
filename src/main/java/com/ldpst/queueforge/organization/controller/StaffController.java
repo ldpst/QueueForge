@@ -26,6 +26,7 @@ import com.ldpst.queueforge.organization.model.StaffInvitationView;
 import com.ldpst.queueforge.organization.model.StaffMembershipView;
 import com.ldpst.queueforge.organization.model.WindowOperatorRequest;
 import com.ldpst.queueforge.organization.model.WindowOperatorView;
+import com.ldpst.queueforge.organization.model.AssignedWindowView;
 import com.ldpst.queueforge.organization.service.StaffService;
 import com.ldpst.queueforge.common.PageResult;
 
@@ -35,6 +36,14 @@ public class StaffController {
 
     public StaffController(StaffService staff) {
         this.staff = staff;
+    }
+
+    @GetMapping("/api/v1/operator/windows")
+    public PageResult<AssignedWindowView> assignedWindows(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
+        return staff.assignedWindows(actor(authentication), page, size);
     }
 
     @PostMapping("/api/v1/admin/organizations/{organizationId}/invitations")

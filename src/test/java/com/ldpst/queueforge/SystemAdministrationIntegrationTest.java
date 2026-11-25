@@ -149,6 +149,8 @@ class SystemAdministrationIntegrationTest {
                 "$.paths['/api/v1/tickets'].post")).isNotNull();
         assertThat(JsonPath.<java.util.Map<String, Object>>read(document,
                 "$.paths['/api/v1/system/metrics'].get")).isNotNull();
+        assertThat(JsonPath.<java.util.Map<String, Object>>read(document,
+                "$.paths['/api/v1/auth/logout'].post.responses['204']")).isNotNull();
         assertThat(JsonPath.<String>read(document, "$.components.securitySchemes.sessionCookie.name"))
                 .isEqualTo("JSESSIONID");
     }

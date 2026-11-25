@@ -5,12 +5,15 @@ import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ldpst.queueforge.organization.model.CreateOrganizationRequest;
 import com.ldpst.queueforge.organization.model.OrganizationView;
 import com.ldpst.queueforge.organization.model.UpdateOrganizationRequest;
 import com.ldpst.queueforge.organization.repository.OrganizationRepository;
+import com.ldpst.queueforge.common.PageBounds;
+import com.ldpst.queueforge.common.PageResult;
 
 @Service
 public class OrganizationService {
@@ -58,6 +61,13 @@ public class OrganizationService {
         var organization = repository.findForAdministrator(userId, organizationId);
         if (organization == null) throw new Problem(ProblemKind.NOT_FOUND);
         return organization;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<OrganizationView> list(UUID userId, int page, int size) {
+        var bounds = PageBounds.of(page, size);
+        return new PageResult<>(repository.listForAdministrator(userId, size, bounds.offset()),
+                page, size, repository.countForAdministrator(userId));
     }
 
     @Transactional

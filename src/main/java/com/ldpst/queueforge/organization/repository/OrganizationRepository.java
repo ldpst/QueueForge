@@ -1,6 +1,7 @@
 package com.ldpst.queueforge.organization.repository;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -110,5 +111,43 @@ public class OrganizationRepository {
                 rs.getObject("id", UUID.class), rs.getString("name"),
                 rs.getString("description"), rs.getString("status"), rs.getBoolean("ready")) : null,
                 organizationId, userId);
+    }
+
+    public long countForAdministrator(UUID userId) {
+        return jdbc.queryForObject("""
+                select count(*) from organizations o where exists (
+                    select 1 from organization_memberships m
+                    join roles r on r.id=m.role_id and r.code='ORG_ADMIN'
+                    join users u on u.id=m.user_id and u.status='ACTIVE'
+                    where m.organization_id=o.id and m.user_id=? and m.branch_id is null
+                      and m.status='ACTIVE' and m.valid_from<=now()
+                      and (m.valid_to is null or m.valid_to>now())
+                )
+                """, Long.class, userId);
+    }
+
+    public List<OrganizationView> listForAdministrator(UUID userId, int limit, int offset) {
+        return jdbc.query("""
+                select o.id,o.name,o.description,o.status,
+                       exists (
+                           select 1 from branches b
+                           join queue_services s on s.branch_id=b.id and s.is_active
+                           join operator_windows w on w.branch_id=b.id
+                           join operator_window_services ows
+                             on ows.operator_window_id=w.id and ows.service_id=s.id
+                           where b.organization_id=o.id and b.status='ACTIVE'
+                       ) as ready
+                from organizations o where exists (
+                    select 1 from organization_memberships m
+                    join roles r on r.id=m.role_id and r.code='ORG_ADMIN'
+                    join users u on u.id=m.user_id and u.status='ACTIVE'
+                    where m.organization_id=o.id and m.user_id=? and m.branch_id is null
+                      and m.status='ACTIVE' and m.valid_from<=now()
+                      and (m.valid_to is null or m.valid_to>now())
+                )
+                order by lower(o.name),o.id limit ? offset ?
+                """, (rs, row) -> new OrganizationView(rs.getObject("id", UUID.class),
+                rs.getString("name"), rs.getString("description"), rs.getString("status"),
+                rs.getBoolean("ready")), userId, limit, offset);
     }
 }

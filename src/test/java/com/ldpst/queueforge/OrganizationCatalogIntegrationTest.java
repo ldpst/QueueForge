@@ -152,10 +152,45 @@ class OrganizationCatalogIntegrationTest {
                 .andExpect(jsonPath("$.called").value(1))
                 .andExpect(jsonPath("$.inService").value(1))
                 .andExpect(jsonPath("$.lastCalledTicketNumber").value("Q-004"))
+                .andExpect(jsonPath("$.estimateUnavailableReason").value("NO_OPEN_WINDOW"))
                 .andExpect(jsonPath("$.asOf").isNotEmpty())
                 .andExpect(jsonPath("$.clientProfileId").doesNotExist());
+        jdbc.update("update queue_services set avg_service_time_minutes=7 where id=?", service);
+        jdbc.update("insert into operator_window_services(operator_window_id,service_id,branch_id) values (?,?,?)",
+                calledWindow, service, branch);
+        jdbc.update("insert into operator_window_services(operator_window_id,service_id,branch_id) values (?,?,?)",
+                completedWindow, service, branch);
+        jdbc.update("update operator_windows set status='OPEN' where id=?", calledWindow);
+        mvc.perform(get(path)).andExpect(jsonPath("$.estimatedWaitMinutes").value(14))
+                .andExpect(jsonPath("$.estimateUnavailableReason").value(org.hamcrest.Matchers.nullValue()));
+        jdbc.update("update operator_windows set status='OPEN' where id=?", completedWindow);
+        mvc.perform(get(path)).andExpect(jsonPath("$.estimatedWaitMinutes").value(4));
         jdbc.update("update queue_services set is_active=false where id=?", service);
         mvc.perform(get(path)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void preliminaryEstimateExplainsMissingDurationAndEmptyQueue() throws Exception {
+        UUID organization = insert("Estimate " + UUID.randomUUID(), "ACTIVE");
+        UUID branch = branch(organization, "Main", "ACTIVE", "Europe/Moscow");
+        UUID service = service(branch, "E", "Estimate", true);
+        UUID window = window(branch, 1);
+        jdbc.update("insert into operator_window_services(operator_window_id,service_id,branch_id) values (?,?,?)",
+                window, service, branch);
+        jdbc.update("update operator_windows set status='OPEN' where id=?", window);
+        String path = "/api/v1/organizations/" + organization + "/branches/" + branch
+                + "/services/" + service + "/queue";
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.waiting").value(0))
+                .andExpect(jsonPath("$.estimateUnavailableReason").value("NO_DURATION_DATA"));
+        jdbc.update("update queue_services set avg_service_time_minutes=6 where id=?", service);
+        mvc.perform(get(path)).andExpect(jsonPath("$.estimatedWaitMinutes").value(0))
+                .andExpect(jsonPath("$.estimateUnavailableReason").value(org.hamcrest.Matchers.nullValue()));
+        LocalDate today = jdbc.queryForObject("select (now() at time zone 'Europe/Moscow')::date", LocalDate.class);
+        ticket(branch, service, today, 1);
+        ticket(branch, service, today, 2);
+        mvc.perform(get(path)).andExpect(jsonPath("$.waiting").value(2))
+                .andExpect(jsonPath("$.estimatedWaitMinutes").value(12));
     }
 
     private UUID insert(String name, String state) {

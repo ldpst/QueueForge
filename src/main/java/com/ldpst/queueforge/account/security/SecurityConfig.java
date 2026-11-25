@@ -45,7 +45,7 @@ public class SecurityConfig {
         cors.setAllowedOrigins(origins);
         cors.setAllowCredentials(true);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN"));
+        cors.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN", "Idempotency-Key"));
         cors.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
@@ -89,7 +89,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/notifications/preferences/*",
                                 "/api/v1/notifications/telegram").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/notifications/telegram/link").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/tickets", "/api/v1/tickets/*",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/operator/windows",
+                                "/api/v1/tickets", "/api/v1/tickets/*",
                                 "/api/v1/analytics/me",
                                 "/api/v1/admin/organizations/*/analytics").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tickets", "/api/v1/tickets/*/cancel")
@@ -102,7 +103,8 @@ public class SecurityConfig {
                                 "/api/v1/operator/windows/*/tickets/*/skip").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/confirmation/request").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/organizations").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/organizations",
+                                "/api/v1/admin/organizations/*").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/admin/organizations/*").authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/admin/organizations/*/branches",
