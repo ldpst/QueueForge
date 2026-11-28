@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,8 +30,29 @@ class SecurityContractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void missingLandingPageDoesNotExposeProtectedApiPaths() throws Exception {
-        mvc.perform(get("/")).andExpect(status().isNotFound());
+    void packagedFrontendRoutesOpenWithoutOpeningApiPaths() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk());
+        mvc.perform(get("/login")).andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/organizations/00000000-0000-0000-0000-000000000001/branches/"
+                + "00000000-0000-0000-0000-000000000002/board"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/app/tickets/00000000-0000-0000-0000-000000000001"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/app/notifications"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/admin/organizations/00000000-0000-0000-0000-000000000001/staff"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/operator/windows/00000000-0000-0000-0000-000000000001"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/admin/organizations/00000000-0000-0000-0000-000000000001/analytics"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/admin/organizations/00000000-0000-0000-0000-000000000001/audit"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/system/users"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/system/metrics"))
+                .andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
         mvc.perform(get("/api/v1/system/metrics")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/not-a-route")).andExpect(status().isUnauthorized());
     }
