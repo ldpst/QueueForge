@@ -42,6 +42,72 @@ class StaffIntegrationTest {
     @Autowired CapturingMailSender mail;
 
     @Test
+    void administratorGrantsVerifiedOperatorDirectlyAndRevocationRemovesAccess() throws Exception {
+        var owner = browser();
+        UUID ownerId = register(owner, email());
+        verify(ownerId);
+        UUID org = createOrganization(owner);
+        UUID branch = createBranch(owner, org);
+        UUID window = createWindow(owner, org, branch);
+        var employee = browser();
+        String employeeEmail = email();
+        UUID employeeId = register(employee, employeeEmail);
+        String path = "/api/v1/admin/organizations/" + org + "/operators";
+        String body = "{\"email\":\"%s\",\"branchId\":\"%s\"}".formatted(employeeEmail.toUpperCase(java.util.Locale.ROOT), branch);
+        browser().post(path, body).andExpect(status().isUnauthorized());
+        employee.post(path, body).andExpect(status().isNotFound());
+        mvc.perform(post(path).session(owner.session).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        owner.post(path, body).andExpect(status().isForbidden());
+        verify(employeeId);
+        String membership = JsonPath.read(owner.post(path, body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("OPERATOR"))
+                .andExpect(jsonPath("$.email").value(employeeEmail))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        owner.post(path, body).andExpect(status().isConflict());
+        employee.get("/api/v1/auth/me").andExpect(jsonPath("$.roles[1]").value("OPERATOR"));
+        String operatorPath = "/api/v1/admin/organizations/" + org + "/branches/" + branch
+                + "/windows/" + window + "/operator";
+        owner.post(operatorPath, "{\"membershipId\":\"" + membership + "\"}").andExpect(status().isOk());
+        employee.get("/api/v1/operator/windows").andExpect(jsonPath("$.total").value(1));
+        owner.post("/api/v1/admin/organizations/" + org + "/memberships/" + membership + "/revoke", "{}")
+                .andExpect(status().isOk());
+        employee.get("/api/v1/operator/windows").andExpect(jsonPath("$.total").value(0));
+        assertThat(jdbc.queryForObject("select count(*) from staff_invitations where organization_id=?",
+                Integer.class, org)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from audit_logs where organization_id=? and actor_id=? and action='OPERATOR_ACCESS_GRANTED'",
+                Integer.class, org, ownerId)).isEqualTo(1);
+        owner.post(path, body).andExpect(status().isCreated());
+    }
+
+    @Test
+    void coAdministratorCanGrantOnlyWithinOwnOrganizationToActiveVerifiedUsers() throws Exception {
+        var owner = browser();
+        UUID ownerId = register(owner, email());
+        verify(ownerId);
+        UUID org = createOrganization(owner);
+        UUID branch = createBranch(owner, org);
+        var coAdmin = browser();
+        UUID coAdminId = register(coAdmin, email());
+        verify(coAdminId);
+        jdbc.update("insert into organization_memberships(user_id,organization_id,role_id) select ?,?,id from roles where code='ORG_ADMIN'",
+                coAdminId, org);
+        var target = browser();
+        String targetEmail = email();
+        UUID targetId = register(target, targetEmail);
+        verify(targetId);
+        String path = "/api/v1/admin/organizations/" + org + "/operators";
+        String body = "{\"email\":\"%s\",\"branchId\":\"%s\"}".formatted(targetEmail, branch);
+        coAdmin.post(path, body.replace(branch.toString(), UUID.randomUUID().toString())).andExpect(status().isNotFound());
+        coAdmin.post(path, body.replace(targetEmail, email())).andExpect(status().isNotFound());
+        jdbc.update("update users set status='BLOCKED' where id=?", targetId);
+        coAdmin.post(path, body).andExpect(status().isForbidden());
+        jdbc.update("update users set status='ACTIVE' where id=?", targetId);
+        coAdmin.post(path, body).andExpect(status().isCreated());
+        coAdmin.post(path.replace(org.toString(), UUID.randomUUID().toString()), body).andExpect(status().isNotFound());
+    }
+
+    @Test
     void operatorInvitationRequiresMatchingVerifiedAccountAndRevocationRemovesWindowAccess() throws Exception {
         var owner = browser();
         UUID ownerId = register(owner, email());

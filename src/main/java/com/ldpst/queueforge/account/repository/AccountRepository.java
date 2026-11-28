@@ -13,6 +13,7 @@ public class AccountRepository {
                           String status, long authVersion, boolean emailVerified) { }
     public record Limit(int failedAttempts, java.time.Instant lockedUntil) { }
     public record Token(UUID userId, Instant expiresAt, Instant consumedAt, Instant createdAt) { }
+    public record Confirmation(UUID id, String hash, Instant expiresAt) { }
     public record ClientProfile(String displayName, String email, boolean emailVerified,
                                 String language, String timezone) { }
 
@@ -77,11 +78,23 @@ public class AccountRepository {
     }
 
     public void replaceToken(UUID userId, String purpose, String hash, int ttlMinutes) {
+        replaceToken(UUID.randomUUID(), userId, purpose, hash, ttlMinutes);
+    }
+
+    public void replaceToken(UUID id, UUID userId, String purpose, String hash, int ttlMinutes) {
         consumeTokens(userId, purpose);
         jdbc.update("""
-                insert into account_tokens(user_id,purpose,token_hash,expires_at)
-                values (?,?,?,now()+(? * interval '1 minute'))
-                """, userId, purpose, hash, ttlMinutes);
+                insert into account_tokens(id,user_id,purpose,token_hash,expires_at)
+                values (?,?,?,?,now()+(? * interval '1 minute'))
+                """, id, userId, purpose, hash, ttlMinutes);
+    }
+
+    public Confirmation activeConfirmation(UUID userId) {
+        return jdbc.query("""
+                select id,token_hash,expires_at from account_tokens
+                where user_id=? and purpose='VERIFY_EMAIL' and consumed_at is null
+                """, rs -> rs.next() ? new Confirmation(rs.getObject(1, UUID.class),
+                rs.getString(2).trim(), rs.getTimestamp(3).toInstant()) : null, userId);
     }
 
     public void consumeTokens(UUID userId, String purpose) {

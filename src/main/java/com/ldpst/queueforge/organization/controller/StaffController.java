@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ldpst.queueforge.account.model.AccountSession;
 import com.ldpst.queueforge.organization.model.AcceptInvitationRequest;
+import com.ldpst.queueforge.organization.model.OperatorAccessRequest;
 import com.ldpst.queueforge.organization.model.StaffInvitationRequest;
 import com.ldpst.queueforge.organization.model.StaffInvitationView;
 import com.ldpst.queueforge.organization.model.StaffMembershipView;
@@ -51,6 +52,14 @@ public class StaffController {
                                                        @Valid @RequestBody StaffInvitationRequest request,
                                                        Authentication authentication) {
         return ResponseEntity.accepted().body(staff.invite(actor(authentication), organizationId, request));
+    }
+
+    @PostMapping("/api/v1/admin/organizations/{organizationId}/operators")
+    public ResponseEntity<StaffMembershipView> addOperator(@PathVariable UUID organizationId,
+                                                          @Valid @RequestBody OperatorAccessRequest request,
+                                                          Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(staff.addOperator(actor(authentication), organizationId, request));
     }
 
     @GetMapping("/api/v1/admin/organizations/{organizationId}/invitations")
@@ -123,7 +132,7 @@ public class StaffController {
             case INVALID_INVITATION -> ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                     "Invalid or expired invitation");
             case WRONG_ACCOUNT -> ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
-                    "A verified account with the invited email is required");
+                    "An active account with a verified email is required");
             case INVALID_SCOPE -> fieldProblem(HttpStatus.BAD_REQUEST, "Invalid role or branch scope", "branchId");
             case DUPLICATE -> problem.field() == null
                     ? ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Membership already exists")

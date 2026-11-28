@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.ldpst.queueforge.account.repository.AccountRepository;
 import com.ldpst.queueforge.account.service.AccountMailer;
 import com.ldpst.queueforge.organization.model.StaffInvitationRequest;
+import com.ldpst.queueforge.organization.model.OperatorAccessRequest;
 import com.ldpst.queueforge.organization.model.StaffInvitationView;
 import com.ldpst.queueforge.organization.model.StaffMembershipView;
 import com.ldpst.queueforge.organization.model.WindowOperatorView;
@@ -77,6 +78,28 @@ public class StaffService {
         var bounds = PageBounds.of(page, size);
         return new PageResult<>(staff.assignedWindows(actor, bounds.size(), bounds.offset()),
                 page, size, staff.countAssignedWindows(actor));
+    }
+
+    @Transactional
+    public StaffMembershipView addOperator(UUID actor, UUID organizationId, OperatorAccessRequest request) {
+        requireWrite(actor, organizationId);
+        var branch = configuration.branch(organizationId, request.branchId());
+        if (branch == null) throw problem(ProblemKind.NOT_FOUND);
+        if (!"ACTIVE".equals(branch.status())) throw problem(ProblemKind.INACTIVE_BRANCH);
+        var account = accounts.findByEmail(request.email().trim().toLowerCase(Locale.ROOT));
+        if (account == null || !accounts.lockAccount(account.id())) throw problem(ProblemKind.NOT_FOUND);
+        account = accounts.findById(account.id());
+        if (!"ACTIVE".equals(account.status()) || !account.emailVerified()) {
+            throw problem(ProblemKind.WRONG_ACCOUNT);
+        }
+        if (staff.hasOperatorAccess(account.id(), organizationId, request.branchId())) {
+            throw problem(ProblemKind.DUPLICATE);
+        }
+        UUID membershipId = staff.createOperator(account.id(), organizationId, request.branchId());
+        staff.grantRole(account.id(), "OPERATOR");
+        configuration.audit(actor, organizationId, request.branchId(),
+                "OPERATOR_ACCESS_GRANTED", "ORGANIZATION_MEMBERSHIP", membershipId);
+        return staff.membership(organizationId, membershipId, false);
     }
 
     @Transactional

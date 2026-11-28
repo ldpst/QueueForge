@@ -25,3 +25,10 @@ Thumbs.db
 findings.md
 progress.md
 task_plan.md
+/.planning/
+
+# Local documentation and helper scripts
+/docs/
+/scripts/*
+!/scripts/telegram_poll.py
+/README.md

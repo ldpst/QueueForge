@@ -145,13 +145,33 @@ public class AccountService {
         }
     }
 
-    @Transactional
-    public void confirmEmail(String token) {
-        var stored = validToken(token, VERIFY_EMAIL);
-        var account = repository.findById(stored.userId());
-        if (account == null || !"ACTIVE".equals(account.status())) throw new InvalidToken();
-        repository.verifyEmail(stored.userId());
-        repository.consumeTokens(stored.userId(), VERIFY_EMAIL);
+    @Transactional(noRollbackFor = {InvalidToken.class, ResponseStatusException.class})
+    public void confirmEmail(String email, String token) {
+        String normalizedEmail = normalizeEmail(email);
+        var account = repository.findByEmail(normalizedEmail);
+        if (account != null) repository.lockAccount(account.id());
+        String limitKey = sha256("confirm-email:" + normalizedEmail);
+        var limit = repository.lockLimit(limitKey);
+        if (limit.lockedUntil() != null && limit.lockedUntil().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many confirmation attempts");
+        }
+        if (account != null) account = repository.findById(account.id());
+        var stored = account == null ? null : repository.activeConfirmation(account.id());
+        boolean valid = account != null && "ACTIVE".equals(account.status()) && !account.emailVerified()
+                && stored != null && stored.expiresAt().isAfter(Instant.now())
+                && MessageDigest.isEqual(stored.hash().getBytes(StandardCharsets.UTF_8),
+                    confirmationHash(account.id(), stored.id(), token).getBytes(StandardCharsets.UTF_8));
+        if (!valid) {
+            int failures = (limit.lockedUntil() == null ? limit.failedAttempts() : 0) + 1;
+            repository.recordFailure(limitKey, failures, failures >= 5);
+            if (failures >= 5) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many confirmation attempts");
+            }
+            throw new InvalidToken();
+        }
+        repository.verifyEmail(account.id());
+        repository.consumeTokens(account.id(), VERIFY_EMAIL);
+        repository.clearFailures(limitKey);
     }
 
     @Transactional
@@ -195,8 +215,12 @@ public class AccountService {
         if (createdAt != null && createdAt.plus(Duration.ofMinutes(1)).isAfter(Instant.now())) return;
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        repository.replaceToken(userId, purpose, sha256(token), VERIFY_EMAIL.equals(purpose) ? 1440 : 15);
+        String token = VERIFY_EMAIL.equals(purpose)
+                ? String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000))
+                : Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        UUID tokenId = UUID.randomUUID();
+        String hash = VERIFY_EMAIL.equals(purpose) ? confirmationHash(userId, tokenId, token) : sha256(token);
+        repository.replaceToken(tokenId, userId, purpose, hash, VERIFY_EMAIL.equals(purpose) ? 10 : 15);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() {
                 try {
@@ -212,6 +236,10 @@ public class AccountService {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException("Password exceeds 72 UTF-8 bytes");
         }
+    }
+
+    private String confirmationHash(UUID userId, UUID tokenId, String code) {
+        return sha256(userId + ":" + tokenId + ":" + code);
     }
 
     private AccountView view(AccountRepository.Account account) {

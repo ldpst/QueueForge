@@ -64,7 +64,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.svg",
                                 "/login", "/register", "/password/forgot", "/password/reset",
                                 "/email/confirm", "/organizations/**", "/app/**", "/admin/**",
-                                "/operator/**", "/staff/invitations/accept", "/system/**").permitAll()
+                                "/operator/**", "/system/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/v3/api-docs",
                                 "/v3/api-docs.yaml", "/api/v1/organizations",
                                 "/api/v1/organizations/*",
@@ -130,6 +130,7 @@ public class SecurityConfig {
                                 "/api/v1/admin/organizations/*/branches/*/windows/*/status",
                                 "/api/v1/admin/organizations/*/branches/*/windows/*/services").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/staff/invitations/accept",
+                                "/api/v1/admin/organizations/*/operators",
                                 "/api/v1/admin/organizations/*/invitations",
                                 "/api/v1/admin/organizations/*/invitations/*/resend",
                                 "/api/v1/admin/organizations/*/invitations/*/revoke",

@@ -46,6 +46,55 @@ class AccountRecoveryIntegrationTest {
     }
 
     @Test
+    void shortConfirmationCodeIsAccountScopedAndRateLimited() throws Exception {
+        var browser = browser();
+        String email = uniqueEmail();
+        browser.post("/api/v1/auth/register", registration(email)).andExpect(status().isCreated());
+        await(() -> mail.messages.size() == 1);
+        String code = lastToken();
+        String wrong = code.equals("000000") ? "000001" : "000000";
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(uniqueEmail(), code))
+                .andExpect(status().isBadRequest());
+        for (int attempt = 0; attempt < 4; attempt++) {
+            browser.post("/api/v1/auth/email/confirm", confirmationBody(email, wrong))
+                    .andExpect(status().isBadRequest());
+        }
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, wrong))
+                .andExpect(status().isTooManyRequests());
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, code))
+                .andExpect(status().isTooManyRequests());
+        browser.post("/api/v1/auth/login", login(email, PASSWORD)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select email_verified_at is null from users where email=?",
+                Boolean.class, email)).isTrue();
+        String key = digest("confirm-email:" + email);
+        jdbc.update("update login_rate_limits set locked_until=now()-interval '1 second' where email_key=?", key);
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email.toUpperCase(java.util.Locale.ROOT), code))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from login_rate_limits where email_key=?",
+                Integer.class, key)).isZero();
+    }
+
+    @Test
+    void equalCodesWithLeadingZerosCanBelongToDifferentAccounts() throws Exception {
+        var browser = browser();
+        for (int index = 0; index < 2; index++) {
+            String email = uniqueEmail();
+            String id = JsonPath.read(browser.post("/api/v1/auth/register", registration(email))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+            UUID tokenId = jdbc.queryForObject("select id from account_tokens where user_id=? and consumed_at is null",
+                    UUID.class, UUID.fromString(id));
+            jdbc.update("update account_tokens set token_hash=? where id=?", digest(id + ":" + tokenId + ":000042"), tokenId);
+            browser.post("/api/v1/auth/email/confirm", confirmationBody(email, "000042"))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    private String digest(String value) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test
     void registrationSendsHashedSingleUseConfirmationToken() throws Exception {
         var browser = browser();
         String email = uniqueEmail();
@@ -58,16 +107,17 @@ class AccountRecoveryIntegrationTest {
         assertThat(mail.messages).hasSize(1);
         assertThat(mail.messages.getFirst().getTo()).containsExactly(email);
         String token = lastToken();
+        assertThat(token).matches("[0-9]{6}");
         assertThat(jdbc.queryForObject("select token_hash from account_tokens where user_id=?", String.class,
                 UUID.fromString(id)).trim()).doesNotContain(token).hasSize(64);
         browser.post("/api/v1/auth/password/reset", reset(token, NEW_PASSWORD))
                 .andExpect(status().isBadRequest());
 
-        browser.post("/api/v1/auth/email/confirm", tokenBody(token))
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, token))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("select email_verified_at is not null from users where id=?", Boolean.class,
                 UUID.fromString(id))).isTrue();
-        browser.post("/api/v1/auth/email/confirm", tokenBody(token))
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, token))
                 .andExpect(status().isBadRequest());
         browser.post("/api/v1/auth/login", login(email, PASSWORD)).andExpect(status().isOk());
         mvc.perform(get("/api/v1/auth/me").session(browser.session))
@@ -87,8 +137,8 @@ class AccountRecoveryIntegrationTest {
                 where purpose='VERIFY_EMAIL' and consumed_at is null
                   and user_id=(select id from users where email=?)
                 """, email);
-        browser.post("/api/v1/auth/email/confirm", tokenBody(oldToken)).andExpect(status().isBadRequest());
-        browser.post("/api/v1/auth/email/confirm", tokenBody("unknown-token"))
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, oldToken)).andExpect(status().isBadRequest());
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, "unknown-token"))
                 .andExpect(status().isBadRequest());
         browser.post("/api/v1/auth/email/confirmation/request", "{}")
                 .andExpect(status().isUnauthorized());
@@ -99,8 +149,8 @@ class AccountRecoveryIntegrationTest {
         assertThat(mail.messages).hasSize(2);
         String newToken = lastToken();
         assertThat(newToken).isNotEqualTo(oldToken);
-        browser.post("/api/v1/auth/email/confirm", tokenBody(oldToken)).andExpect(status().isBadRequest());
-        browser.post("/api/v1/auth/email/confirm", tokenBody(newToken)).andExpect(status().isNoContent());
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, oldToken)).andExpect(status().isBadRequest());
+        browser.post("/api/v1/auth/email/confirm", confirmationBody(email, newToken)).andExpect(status().isNoContent());
     }
 
     @Test
@@ -213,8 +263,8 @@ class AccountRecoveryIntegrationTest {
         return "{\"email\":\"%s\"}".formatted(email);
     }
 
-    private String tokenBody(String token) {
-        return "{\"token\":\"%s\"}".formatted(token);
+    private String confirmationBody(String email, String token) {
+        return "{\"email\":\"%s\",\"token\":\"%s\"}".formatted(email, token);
     }
 
     private String reset(String token, String password) {

@@ -161,6 +161,21 @@ public class StaffRepository {
                 """, userId, role);
     }
 
+    public boolean hasOperatorAccess(UUID userId, UUID organizationId, UUID branchId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from organization_memberships m join roles r on r.id=m.role_id
+                where m.user_id=? and m.organization_id=? and m.branch_id=? and r.code='OPERATOR'
+                  and m.status in ('ACTIVE','SUSPENDED') and (m.valid_to is null or m.valid_to>now()))
+                """, Boolean.class, userId, organizationId, branchId));
+    }
+
+    public UUID createOperator(UUID userId, UUID organizationId, UUID branchId) {
+        return jdbc.queryForObject("""
+                insert into organization_memberships(user_id,organization_id,branch_id,role_id,status)
+                select ?,?,?,id,'ACTIVE' from roles where code='OPERATOR' returning id
+                """, UUID.class, userId, organizationId, branchId);
+    }
+
     public void removeUnusedRole(UUID userId, String role) {
         jdbc.update("""
                 delete from user_roles ur using roles r

@@ -100,7 +100,7 @@ public class AccountController {
 
     @PostMapping("/email/confirm")
     public ResponseEntity<Void> confirmEmail(@Valid @RequestBody TokenRequest request) {
-        accounts.confirmEmail(request.token());
+        accounts.confirmEmail(request.email(), request.token());
         return ResponseEntity.noContent().build();
     }
 

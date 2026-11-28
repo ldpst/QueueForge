@@ -9,7 +9,7 @@ public class SpaController {
             "/app/tickets", "/app/tickets/{ticketId}", "/app/analytics", "/app/profile", "/app/notifications",
             "/admin/organizations", "/admin/organizations/{organizationId}",
             "/admin/organizations/{organizationId}/branches/{branchId}",
-            "/admin/organizations/{organizationId}/staff", "/staff/invitations/accept",
+            "/admin/organizations/{organizationId}/staff",
             "/operator", "/operator/windows/{windowId}",
             "/admin/organizations/{organizationId}/analytics", "/admin/organizations/{organizationId}/audit",
             "/system/users", "/system/organizations", "/system/audit", "/system/metrics",
