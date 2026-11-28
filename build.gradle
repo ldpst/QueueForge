@@ -30,3 +30,26 @@ dependencies {
 }
 
 tasks.named('test') { useJUnitPlatform() }
+
+def npmCommand = System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm'
+
+tasks.register('frontendInstall', Exec) {
+    workingDir 'frontend'
+    commandLine npmCommand, 'ci'
+    inputs.files('frontend/package.json', 'frontend/package-lock.json')
+    outputs.dir('frontend/node_modules')
+}
+
+tasks.register('frontendBuild', Exec) {
+    dependsOn 'frontendInstall'
+    workingDir 'frontend'
+    commandLine npmCommand, 'run', 'build'
+    inputs.files(fileTree('frontend/src'), fileTree('frontend/public'), 'frontend/index.html',
+            'frontend/vite.config.js', 'frontend/package.json', 'frontend/package-lock.json')
+    outputs.dir('frontend/dist')
+}
+
+tasks.named('processResources') {
+    dependsOn 'frontendBuild'
+    from('frontend/dist') { into 'static' }
+}
